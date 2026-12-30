@@ -84,11 +84,14 @@ class FakeBrowser:
 
 
 def fake_provider(monkeypatch, response):
-    from alienqa.llm.codex import CodexProvider
-    def completion(_self, **kwargs):
+    from alienqa.llm import codex
+
+    def completion(**kwargs):
         text = response(kwargs["messages"])
         return SimpleNamespace(choices=[SimpleNamespace(message=SimpleNamespace(content=json.dumps(text)))])
-    monkeypatch.setattr(CodexProvider, "completion", completion)
+
+    # Replace construction too, so offline tests never probe the CLI or its login.
+    monkeypatch.setattr(codex, "CodexProvider", lambda config: SimpleNamespace(completion=completion))
 
 
 def test_visits_isolated_and_escaped(tmp_path,monkeypatch):
