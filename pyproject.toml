@@ -1,0 +1,49 @@
+[build-system]
+requires = ["setuptools>=77.0.3"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "alienqa"
+version = "0.1.0"
+description = "AlienQA simulates a first-time external user to find expectation gaps and technical failures with replayable evidence and offline reports"
+readme = "README.md"
+license = "MIT"
+license-files = ["LICENSE"]
+requires-python = ">=3.11"
+dependencies = [
+    "litellm>=1.100",
+    "pyyaml>=6.0",
+    "pillow>=11.0",
+    "flask>=3.0",
+    "playwright>=1.51",
+]
+
+[project.optional-dependencies]
+dev = [
+    "pytest>=8.0",
+    "pytest-cov>=5.0",
+    "build>=1.2",
+]
+
+[tool.setuptools.packages.find]
+include = ["alienqa*"]
+
+[tool.setuptools.package-data]
+"alienqa.ui" = ["templates/*.html"]
+"alienqa.review" = ["templates/*.html"]
+
+[tool.setuptools.data-files]
+"share/alienqa" = ["config/config.yaml", "config/codex.yaml"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-q"
+pythonpath = ["."]
+markers = ["baseline: tests requiring externally cloned application repositories"]
+
+[tool.coverage.run]
+source = ["alienqa"]
+
+[tool.coverage.report]
+fail_under = 80
+show_missing = true
