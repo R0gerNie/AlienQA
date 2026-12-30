@@ -17,23 +17,69 @@ _DISCOVER = r"""els => {
  const visible = e => e.checkVisibility({checkOpacity:true,checkVisibilityCSS:true});
  const active = dialog && visible(dialog) ? dialog : null;
  const items = [];
+ const inside = e => !active || active.contains(e);
+ const excluded = e => e.closest('[hidden],[inert],[aria-hidden=true],[aria-disabled=true]');
+ const point = e => {
+   if(!visible(e) || !inside(e)) return null;
+   const r=e.getBoundingClientRect(), left=Math.max(0,r.left), right=Math.min(innerWidth,r.right),
+         top=Math.max(0,r.top), bottom=Math.min(innerHeight,r.bottom);
+   if(right-left<5 || bottom-top<5) return null;
+   const x=(left+right)/2, y=(top+bottom)/2, hit=document.elementFromPoint(x,y);
+   if(!e.contains(hit)) return null;
+   return {x,y};
+ };
+ // Read only painted text on the chosen label. Avoid hidden input attributes,
+ // hidden siblings, alternative labels and clipped instructions.
+ const labelName = label => {
+   const walker=document.createTreeWalker(label,NodeFilter.SHOW_TEXT), words=[];
+   for(let t=walker.nextNode();t;t=walker.nextNode()){
+     const host=t.parentElement;
+     if(!t.data.trim() || excluded(host) || !visible(host)) continue;
+     const style=getComputedStyle(host);
+     if(style.color==='rgba(0, 0, 0, 0)' || style.webkitTextFillColor==='rgba(0, 0, 0, 0)') continue;
+     const range=document.createRange();
+     range.selectNodeContents(t);
+     const rects=Array.from(range.getClientRects());
+     if(rects.length && rects.every(r=>r.width>=1 && r.height>=5 && r.left>=0 && r.top>=0 &&
+          r.right<=innerWidth && r.bottom<=innerHeight &&
+          host.contains(document.elementFromPoint((r.left+r.right)/2,(r.top+r.bottom)/2)))) words.push(t.data);
+   }
+   return words.join(' ').trim();
+ };
+ const interactive='a[href],button,select,textarea,input,label,[contenteditable],[role=button],[role=link],[role=switch],[role=radio],[role=checkbox]';
+ const labelPoint = el => {
+   if(!el.matches('input[type=checkbox],input[type=radio]') || excluded(el) ||
+      el.closest('a[href],button,[role=button],[role=link]')) return null;
+   const eligible=[];
+   for(const label of el.labels||[]){
+     if(label.control!==el || excluded(label) || label.closest('a[href],button,[role=button],[role=link]')) continue;
+     if(label.matches('[role],[contenteditable]') ||
+        Array.from(label.querySelectorAll(interactive)).some(e=>e!==el)) continue;
+     const p=point(label);
+     if(!p) continue;
+     const name=labelName(label);
+     if(!name) continue;
+     // Keep the relationship private. A changed binding invalidates this frame.
+     const binding={type:el.type, name:el.name, label:Array.prototype.indexOf.call(document.getElementsByTagName('label'),label)};
+     eligible.push({...p,name,binding});
+   }
+   return eligible.length===1 ? eligible[0] : null;
+ };
  els.forEach((el,index) => {
-   if ((active && !active.contains(el)) || !visible(el) ||
-       el.matches(':disabled,[aria-disabled=true],:read-only:is(input[type=search])') ||
+   if (!inside(el) || el.matches(':disabled,[aria-disabled=true],:read-only:is(input[type=search])') ||
        el.closest('[inert]')) return;
-   const r=el.getBoundingClientRect(), x1=Math.max(0,r.left), x2=Math.min(innerWidth,r.right),
-         y1=Math.max(0,r.top), y2=Math.min(innerHeight,r.bottom);
-   if(x2-x1<5 || y2-y1<5) return;
-   const x=(x1+x2)/2, y=(y1+y2)/2;
-   if(!el.contains(document.elementFromPoint(x,y))) return;
+   const candidate=point(el) || labelPoint(el);
+   if(!candidate) return;
+   const {x,y}=candidate;
    const tag=el.localName, role=el.getAttribute('role')|| (tag==='input'?el.type:tag);
    const compact = s => (s||'').replace(/\s+/g,' ').trim().slice(0,180);
    const wrapper=el.labels?.[0]?.cloneNode(true);
    wrapper?.querySelectorAll('select,input,textarea,[hidden]').forEach(node=>node.remove());
-   const label=compact(el.getAttribute('aria-label') || (tag!=='select' && el.innerText) ||
+   const label=compact(candidate.name || el.getAttribute('aria-label') || (tag!=='select' && el.innerText) ||
      wrapper?.textContent || el.placeholder || el.title || el.querySelector('img')?.alt);
    const view={label,role};
    const item={view,index,x,y,tag,href:el.closest('a[href]')?.href||'', options:[]};
+   if(candidate.binding) item.binding=candidate.binding;
    if(tag==='select'){
      view.selected=compact(el.selectedOptions[0]?.label);
      for(const o of el.options){
@@ -93,6 +139,7 @@ class VisitBrowser(PlaywrightDriver):
         self.fragment = spec["fragment"]
         self.terms = [v.strip() for v in profile["terms"].splitlines() if v.strip()]
         self.pending = None
+        self._label_nodes = None
         self.blocked = 0
         self.effect = ""
 
@@ -161,6 +208,18 @@ class VisitBrowser(PlaywrightDriver):
                         raise ValueError("Too many options")
                     view["options"] = [o["label"] for o in item["options"]]
             public["controls"].append(view)
+        # Keep DOM references in the executor only. Replacing an option with an
+        # identical-looking element must invalidate even an otherwise equal frame.
+        if self._label_nodes is not None:
+            self._label_nodes.dispose()
+            self._label_nodes = None
+        proxies = [[item["index"], item["binding"]["label"]]
+                   for item in frame["items"] if "binding" in item]
+        if proxies:
+            self._label_nodes = page.evaluate_handle("""([selector,pairs]) => {
+                const controls=document.querySelectorAll(selector), labels=document.getElementsByTagName('label');
+                return pairs.map(([i,j])=>[controls[i],labels[j]]);
+            }""", [_SELECTOR, proxies])
         png = page.screenshot(animations="disabled", timeout=4000)
         return public, png, frame
 
@@ -198,6 +257,15 @@ class VisitBrowser(PlaywrightDriver):
         elif action == "search" and item["search"] and 0 <= choice < len(self.terms):
             control.fill(self.terms[choice])
         elif action == "click" and item["tag"] != "select":
+            if "binding" in item:
+                if self._label_nodes is None or not self._label_nodes.evaluate("""(pairs,args)=>{
+                    const [selector,i,j,x,y]=args;
+                    const el=document.querySelectorAll(selector)[i];
+                    const label=document.getElementsByTagName('label')[j];
+                    return !!el && !!label && label.control===el && label.contains(document.elementFromPoint(x,y))
+                        && pairs.some(([input,hit])=>input===el && hit===label);
+                }""", [_SELECTOR, item["index"], item["binding"]["label"], item["x"], item["y"]]):
+                    return "stale_target"
             page.mouse.click(item["x"], item["y"])
         else:
             return "invalid_target"
