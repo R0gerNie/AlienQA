@@ -52,6 +52,21 @@ def wait(check, timeout=30):
     raise TimeoutError('installed local run did not complete')
 
 
+def check_offline_review(page, expected_note):
+    from playwright.sync_api import expect
+
+    # Form values and collapsed records are both absent from body.innerText.
+    finding = page.locator('.finding').first
+    editor = finding.locator('[data-offline-review] textarea')
+    expect(editor).to_be_visible()
+    expect(editor).to_have_value(expected_note)
+    finding.locator(':scope > details > summary').click()
+    finding.locator('.recorded-decision > summary').click()
+    recorded = finding.locator('.recorded-decision > pre')
+    expect(recorded).to_be_visible()
+    expect(recorded).to_have_text(expected_note)
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--wheel', required=True)
@@ -141,7 +156,7 @@ def main(argv=None):
             browser = runtime.chromium.launch()
             page = browser.new_page()
             page.goto(export.as_uri())
-            assert 'Installed package review' in page.inner_text('body')
+            check_offline_review(page, 'Installed package review')
             assert page.locator('img').count() and page.locator('img').first.evaluate('(image) => image.complete && image.naturalWidth > 0')
             browser.close()
         review_base = f'http://127.0.0.1:{free_port()}'
