@@ -1,0 +1,36 @@
+{% extends "base.html" %}
+{% block body %}
+{% macro t(zh,en) %}{{zh if language=='zh' else en}}{% endmacro %}
+<style>main{overflow-wrap:anywhere}main .links{display:flex;flex-wrap:wrap;gap:1em;margin:1.5em 0}select{max-width:100%;font:inherit;padding:.4em}table{width:100%;table-layout:fixed}form button{margin:.5em 0}</style>
+<a href="/visits">← {{t('用户模拟','Simulated visits')}}</a>
+<h1>{{row.title}}</h1>
+<p role="status" id="summary"></p><p id="error"></p>
+<table><thead><tr><th>{{t('访客','Visitor')}}</th><th>{{t('屏幕数','Views')}}</th><th>{{t('状态 / 停止原因','Status / stop')}}</th></tr></thead>
+<tbody>{% for v in row.visitors %}<tr><td>{{v.name}}</td><td id="v{{loop.index0}}"></td><td id="s{{loop.index0}}"></td></tr>{% endfor %}</tbody></table>
+<p><button id="stop" hidden>{{t('停止本组访问','Stop study')}}</button></p>
+<div class="links">
+ <a href="/visits/{{row.id}}/report">{{t('查看报告','View report')}}</a>
+ <a href="/visits/{{row.id}}/report?download=1">{{t('下载离线报告','Download offline report')}}</a>
+ <a href="/visits/{{row.id}}/study">{{t('导出冻结配置','Export snapshot')}}</a>
+ <a href="/visits?from={{row.id}}">{{t('复制并编辑','Duplicate and edit')}}</a>
+</div>
+{% if history %}
+<form action="/visits/{{row.id}}/report">
+<label for="compare">{{t('对照另一组访问','Compare with another study')}}</label>
+<select id="compare" name="compare">{% for other in history %}<option value="{{other.id}}">{{other.title}} · {{other.created}}</option>{% endfor %}</select>
+<button>{{t('对照报告','Compare visits')}}</button></form>
+{% endif %}
+<p class="muted">{{t('运行期间配置只读。技术中断或预算不足会保留已记录的操作，不代表访客主动离开。','Inputs are frozen during a visit. Technical and budget stops preserve recorded steps and do not represent voluntary exits.')}}</p>
+<script>
+const byId=k=>document.getElementById(k), endpoint='/api/visits/{{row.id}}';
+function update(row){
+ byId('summary').textContent=row.status+' · '+row.attempts+' {{t("次调用","calls")}}';
+ byId('error').textContent=row.error;
+ row.visitors.forEach((p,i)=>{byId('v'+i).textContent=p.views;byId('s'+i).textContent=p.stop});
+ const running=['queued','running'].includes(row.status);byId('stop').hidden=!running;
+ if(running)setTimeout(async()=>{try{const response=await fetch(endpoint,{cache:'no-store'});if(!response.ok)throw Error(response.status);update(await response.json())}catch(e){byId('error').textContent=e.message}},1500)
+}
+byId('stop').onclick=async()=>{const r=await fetch(endpoint+'/stop',{method:'POST',headers:{'Content-Type':'application/json'},body:'{}'});byId('stop').disabled=r.ok;if(!r.ok)byId('error').textContent=(await r.json()).error};
+update({{row|tojson}})
+</script>
+{% endblock %}

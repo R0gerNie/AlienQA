@@ -35,9 +35,13 @@ class LLMConfig:
     codex_executable: str = "codex"
     codex_reasoning_effort: str = "low"
     language: str = "zh"
+    max_calls: int | None = None
+    closure_reserve_calls: int = 3
 
     def __post_init__(self):
         self.language = normalize_language(self.language)
+        from .budget import RunBudget
+        RunBudget(self.max_calls, self.closure_reserve_calls)
 
     @classmethod
     def from_dict(cls, data: dict) -> "LLMConfig":
@@ -48,6 +52,8 @@ class LLMConfig:
             codex_executable=str((llm.get("codex") or {}).get("executable", "codex")),
             codex_reasoning_effort=str((llm.get("codex") or {}).get("reasoning_effort", "low")),
             language=data.get("language", llm.get("language", "zh")) if isinstance(data, dict) else "zh",
+            max_calls=llm.get('max_calls'),
+            closure_reserve_calls=llm.get('closure_reserve_calls', 3),
         )
         for key, val in (llm.get("roles") or {}).items():
             cfg.roles[key] = RoleConfig(

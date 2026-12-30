@@ -109,6 +109,9 @@ def create_ui_app(config_path: str, settings_path: str | None = None, runs_dir: 
     app.config["job_controller"] = JobController()
     app.config["review_lock"] = runs.lock
 
+    from .visits import register_visits
+    register_visits(app)
+
     @app.route("/")
     def index():
         return render_template("index.html", active="run", settings=settings,

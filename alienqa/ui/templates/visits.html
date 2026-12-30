@@ -1,0 +1,194 @@
+{% extends "base.html" %}
+{% block body %}
+{% macro t(zh,en) %}{{zh if language=='zh' else en}}{% endmacro %}
+{% macro field(id,zh,en,txt=False,wide=False,hint='') %}
+<label class="{{'wide' if wide}}">{{ t(zh,en) }}
+{% if txt %}<textarea rows="2" data-person="{{id}}" maxlength="1200" placeholder="{{hint}}"></textarea>
+{% else %}<input type="text" data-person="{{id}}" maxlength="80" placeholder="{{hint}}">{% endif %}</label>
+{% endmacro %}
+{% macro num(key, zh, en, minimum, maximum, person=False) %}
+<label>{{t(zh,en)}}<input type="number" min="{{minimum}}" max="{{maximum}}" {{'data-person' if person else 'data-study'}}="{{key}}"></label>
+{% endmacro %}
+<style>
+main{max-width:1090px}body{background:#f5f7fa}nav{row-gap:10px}.workspace{--line:#d5dde6;--ink:#162e42;color:var(--ink);line-height:1.5;padding-bottom:50px}
+.workspace *{box-sizing:border-box;min-width:0}.workspace h1,.workspace h2,.workspace p{margin:0;border:0;padding:0}
+.workspace h1{font-size:1.85rem;letter-spacing:-.035em}.workspace h2{font-size:1.1rem}
+.workspace .lead{max-width:700px;color:#506278;margin:6px 0 20px}
+.flex,.actions,.sheet,.row{display:flex;gap:10px;align-items:center;flex-wrap:wrap}.flex{justify-content:space-between}
+.card,.sheet{border:1px solid var(--line);background:white;border-radius:12px;padding:21px;margin-bottom:18px}
+.workspace small,.workspace .help{font-size:.87rem;color:#506278;font-weight:400}.workspace label{font-size:.9rem;line-height:1.45;margin:0}
+.workspace :is(input[type=text],input[type=number],select,textarea){display:block;width:100%;max-width:none;border:1px solid #bdcad7;border-radius:7px;padding:9px 10px;font-family:inherit;font-size:.96rem;line-height:1.4;font-weight:400;color:var(--ink);background:#fff;margin-top:5px}
+.workspace textarea{resize:vertical}.workspace :focus-visible{outline:3px solid #71b4ed;outline-offset:2px}
+.workspace button,.workspace .button{display:inline-block;border-radius:7px;background:#1364bd;padding:9px 14px;font-size:.93rem;font-weight:550;text-decoration:none;cursor:pointer;line-height:1.4;color:white}
+.workspace .soft,.workspace .button{background:white;color:#184d86;border:1px solid var(--line)}
+.workspace .ghost{background:none;color:#185da8;padding:5px}.workspace button:hover,.workspace .button:hover{filter:brightness(.93)}
+.workspace button:disabled{opacity:.48;cursor:default}
+.workspace .cols{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin-top:14px}
+.workspace .four{grid-template-columns:repeat(4,1fr)}.workspace .wide{grid-column:1/-1}
+.workspace .sheet{padding:0;align-items:stretch;gap:0;display:grid;grid-template-columns:225px 1fr}
+.workspace aside{background:#f9fbfd;border-radius:12px 0 0 12px;padding:18px 13px;border-right:1px solid var(--line)}
+.workspace #people{margin:14px 0;display:grid;gap:6px}
+#people button{font-weight:500;display:block;text-align:left;white-space:normal;word-break:break-word;width:100%;background:transparent;color:#29465f;border:1px solid transparent;padding:9px}
+#people button[aria-pressed=true]{background:#e6f1ff;border-color:#a3c9f3;color:#114682}
+#people small{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-top:2px}
+.workspace .edit{padding:20px}.workspace details{margin-top:16px}.workspace summary{color:#185da8;cursor:pointer;font-weight:550}
+.workspace .foot{background:#eff6fd;border:1px solid #bfd7f2;border-radius:10px;padding:16px;margin:16px 0}
+.workspace .note{padding:6px 0;margin:8px 0;overflow-wrap:anywhere}.workspace .err{color:#a82716}
+.workspace .recent{border-top:1px solid var(--line);padding-top:12px;margin-top:12px;overflow-wrap:anywhere}
+.workspace .recent a{text-decoration:none}.workspace #consent{width:18px;height:18px;vertical-align:middle}
+@media(max-width:730px){.workspace .sheet{grid-template-columns:1fr}.workspace .cols{grid-template-columns:1fr}.workspace .four{grid-template-columns:1fr 1fr}.workspace aside{border-right:0;border-bottom:1px solid var(--line)}#people{grid-template-columns:1fr 1fr}.workspace .card,.workspace .edit{padding:14px}main{padding:0 10px}nav{font-size:.89rem;gap:12px}}
+</style>
+<div class="workspace">
+<div class="flex">
+ <h1>{{ t('用户模拟','Simulated visits') }}</h1>
+ <div class="actions">
+  {% if has_seed %}<a class="button" href="/visits?template=1">{{t('加载启动模板','Load startup template')}}</a>{% endif %}
+  <button class="soft" id="import">{{t('导入 JSON','Import JSON')}}</button>
+  <input id="file" type="file" hidden accept=".json,application/json">
+  <button class="soft" id="export">{{t('导出 JSON','Export JSON')}}</button>
+  <button class="soft" id="save">{{t('保存草稿','Save draft')}}</button>
+ </div>
+</div>
+<p class="lead">{{ t('写下访客在打开页面前知道的事情。让他们自己找路、改变想法，或决定离开。','Describe what visitors know before arriving. They choose where to go, when to reconsider and when to leave.') }}</p>
+<div class="card">
+ <h2>{{ t('访问对象','Visit setup') }}</h2>
+ <div class="cols">
+  <label>{{ t('实验名称（仅用于记录）','Study title (private label)') }}<input type="text" data-study="title" maxlength="100"></label>
+  <label>{{t('起始页面片段（可选）','Start fragment (optional)')}}<input type="text" data-study="fragment" placeholder="#…" maxlength="500"></label>
+  <label class="wide">{{ t('单文件 HTML 的绝对路径，或授权测试的 HTTP(S) 网址','Absolute path to standalone HTML or authorized HTTP(S) test URL') }}
+   <input type="text" data-study="target" maxlength="2048" placeholder="/…/index.html">
+   <span class="help">{{t('单文件在隔离页面内打开。网址模式只尝试同源静态 GET，请使用可重置的测试环境。','Single files open in isolation. URL mode attempts same-origin static GETs only. Use a resettable test site.')}}</span>
+  </label>
+ </div>
+</div>
+<div class="sheet">
+ <aside>
+  <div class="flex"><h2>{{t('模拟访客','Visitors')}}</h2><small id="count"></small></div>
+  <div id="people"></div>
+  <button id="add" class="soft">＋ {{t('添加访客','Add visitor')}}</button>
+ </aside>
+ <section class="edit">
+  <div class="flex"><h2>{{t('角色设定','Visitor profile')}}</h2>
+   <div class="actions">
+    <button class="ghost" id="duplicate">{{t('复制角色','Duplicate')}}</button>
+    <button class="ghost" id="remove">{{t('移除','Remove')}}</button>
+   </div>
+  </div>
+  <div class="cols">
+   {{field('name','访客名称','Visitor name')}}
+   {{field('role','身份与经验','Role and experience')}}
+   {{field('context','当前处境','Situation',True,True,t('最近发生了什么？为什么会访问？','What happened recently? What brought them here?'))}}
+   {{field('knowledge','已知事实','Prior knowledge',True)}}
+   {{field('unknowns','尚不确定','Open questions',True)}}
+   {{field('intent','初始目的（可留空）','Initial purpose (optional)',True,True,t('不指定操作步骤。留空观察自由探索。','Leave blank for open exploration. Avoid prescribing steps.'))}}
+   {{field('preferences','偏好与顾虑','Preferences and concerns',True)}}
+   {{field('trust','什么会令其信服','What earns their trust',True)}}
+   {{field('readiness','采取下一步的意愿','Readiness to act',True)}}
+   {{field('stop_when','耐心与离开条件','Patience and exit criteria',True)}}
+   {{field('language','访客语言','Visitor language',False,False,t('默认跟随控制台','Console language by default'))}}
+   <div class="cols" style="margin:0">{{num('width','宽度','Width',320,2048,True)}}{{num('height','高度','Height',320,1600,True)}}</div>
+   {{field('terms','模拟搜索词（可选，每行一个）','Synthetic search terms (optional, one per line)',True,True)}}
+  </div>
+ </section>
+</div>
+<section class="card">
+ <h2>{{t('执行与限制','Run limits')}}</h2>
+ <div class="cols four">
+  <label>{{t('浏览器','Browser')}}<select data-study="browser"><option value="chrome">Chrome</option><option value="chromium">Chromium</option></select></label>
+  {{num('max_actions','每人动作上限','Actions per visitor',1,80)}}{{num('max_calls','全组调用上限','Calls per study',1,500)}}{{num('max_seconds','全组秒数上限','Seconds per study',10,7200)}}
+ </div>
+ <div class="foot">
+  <p id="estimate"></p><p class="help" id="selectedName"></p>
+  <p class="help">{{t('每位访客使用新浏览器。结束、复盘、失败及回退也消耗调用。后续角色可能因预算不足未开始。','Fresh browser per visitor. Finishing, review, failures and fallbacks use calls. Later visitors may be skipped at the limit.')}}</p>
+ </div>
+ <label><input type="checkbox" id="consent"> {{t('我已核对目标和角色，允许将模拟信息、截图和观察发送给已配置的模型，可能产生费用。','I checked the target and profiles and authorize sending synthetic data, screenshots and observations to the configured models. Charges may apply.')}}</label>
+ <p class="help">{{t('请勿使用真实隐私数据。导入、保存与检查配置均不会访问目标或调用模型。草稿保存在此浏览器。','Exclude personal data. Import, save and validation neither open the target nor call a model. Drafts stay in this browser.')}}</p>
+ <p role="status" id="notice" class="note"></p>
+ <div class="flex"><button id="validate" class="soft">{{t('仅检查配置','Validate only')}}</button>
+  <div class="actions">
+   <button class="soft" id="single" disabled>{{t('只运行当前访客','Run current visitor')}}</button>
+   <button id="start" disabled>{{t('运行全部访客','Run all visitors')}}</button>
+  </div></div>
+</section>
+<section class="card">
+ <h2>{{t('模拟记录','Visit history')}}</h2>
+ {% for row in history %}
+ <div class="flex recent"><div><a href="/visits/{{row.id}}"><b>{{row.title}}</b></a> <small>{{row.created}} · {{row.status}} · {{row.attempts}} {{t('次调用','calls')}}</small></div>
+  <div class="row"><a href="/visits?from={{row.id}}">{{t('复制为新实验','Use as template')}}</a>
+  <a href="/visits/{{row.id}}/report">{{t('报告','Report')}}</a></div></div>
+ {% else %}<p class="help">{{t('启动后将在此保留实验快照和访问报告。','Study snapshots and visit reports will appear here.')}}</p>{% endfor %}
+</section>
+</div>
+<script>
+const el=id=>document.getElementById(id), zh={{ (language=="zh")|tojson }}, t=(cn,en)=>zh?cn:en;
+const key="alienqa.study.v1", cap={{cap|tojson}}, model={{model|tojson}};
+const make=n=>({name:t('访客 ','Visitor ')+n,width:1366,height:900});
+let study={{source|tojson}}, index=0, dirty=false;
+if(!study)try{study=JSON.parse(localStorage.getItem(key))}catch{}
+if(!study?.personas?.length)study={schema_version:1,title:t('首次访问','First visit'),target:'',fragment:'',browser:'chrome',max_actions:12,max_seconds:600,max_calls:32,personas:[make(1)]};
+const people=()=>study.personas;
+function notice(msg='',error=false){el('notice').textContent=msg;el('notice').classList.toggle('err',error)}
+function estimate(){
+ el('selectedName').textContent=t('当前访客 · ','Current visitor · ')+people()[index].name;
+ const calls=cap?Math.min(study.max_calls,cap):study.max_calls;
+ el('estimate').textContent=model+' · '+people().length+t(' 位访客',' visitors')+' · '+t('最多 ','up to ')+calls+t(' 次调用',' calls');
+}
+function resetConsent(){el('consent').checked=false;el('single').disabled=el('start').disabled=true}
+function edited(){dirty=true;resetConsent();notice();estimate()}
+function redraw(){
+ el('count').textContent=people().length+' / 12';
+ el('people').replaceChildren(...people().map((p,i)=>{
+   const b=document.createElement('button'),small=document.createElement('small');
+   b.textContent=p.name||'—';small.textContent=p.role||p.intent||t('自由探索','Open exploration');b.append(small);
+   b.setAttribute('aria-pressed',i===index);b.onclick=()=>{index=i;resetConsent();render()};return b
+ }));
+ el('add').disabled=el('duplicate').disabled=people().length>=12;el('remove').disabled=people().length===1;estimate()
+}
+function render(){
+ document.querySelectorAll('[data-person],[data-study]').forEach(field=>{
+   const {person,study:setting}=field.dataset, prop=person||setting, obj=person?people()[index]:study;
+   field.value=obj[prop]??'';
+   field.oninput=()=>{obj[prop]=field.type==='number'?Number(field.value):field.value;edited();redraw()}
+ });redraw()
+}
+function add(clone){
+ const p=clone?{...people()[index]}:make(people().length+1);
+ const base=p.name.slice(0,70);let k=2;
+ while(people().some(q=>q.name===p.name))p.name=base+' ('+(k++)+')';
+ index=people().push(p)-1;edited();render()
+}
+el('add').onclick=()=>add(false);el('duplicate').onclick=()=>add(true);
+el('remove').onclick=()=>{if(people().length>1&&confirm(t('移除此访客？','Remove this visitor?'))){people().splice(index,1);index=Math.max(0,index-1);edited();render()}};
+async function post(path,data){
+ const res=await fetch('/api/visits'+path,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(data)});
+ const result=await res.json();if(!res.ok)throw Error(result.error||res.status);return result
+}
+function guard(fn){return async()=>{try{await fn()}catch(e){notice(e.message,true)}}}
+el('save').onclick=guard(()=>{localStorage.setItem(key,JSON.stringify(study));dirty=false;notice(t('草稿已保存到此浏览器。','Draft saved in this browser.'))});
+el('validate').onclick=guard(async()=>{await post('/validate',study);notice(t('配置格式正确。尚未打开目标或调用模型。','Valid configuration. No target or model accessed.'))});
+el('export').onclick=guard(async()=>{
+ const data=await post('/validate',study), a=document.createElement('a');
+ a.href=URL.createObjectURL(new Blob([JSON.stringify(data,null,2)],{type:'application/json'}));a.download='study.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),2000)
+});
+el('import').onclick=()=>el('file').click();
+el('file').onchange=guard(async()=>{
+ const file=el('file').files[0];el('file').value='';if(!file)return;
+ if(file.size>512*1024)throw Error(t('文件过大','File too large'));
+ const spec=await post('/validate',JSON.parse(await file.text()));
+ if(dirty&&!confirm(t('用新配置替换未保存的更改？','Replace unsaved changes?')))return;
+ study=spec;index=0;edited();render();notice(t('已导入。请确认访问对象和配置。','Imported. Review the target and configuration.'))
+});
+el('consent').onchange=()=>el('single').disabled=el('start').disabled=!el('consent').checked;
+function run(single){return guard(async()=>{
+ if(!el('consent').checked)return;
+ resetConsent();
+ const selected=single?{...study,personas:[people()[index]]}:study;
+ const {id}=await post('',{study:selected,confirm:true});
+ if(single){try{localStorage.setItem(key,JSON.stringify(study))}catch{}}
+ dirty=false;location.assign('/visits/'+id)
+})}
+el('single').onclick=run(true);el('start').onclick=run(false);
+window.addEventListener('beforeunload',e=>{if(dirty){e.preventDefault();e.returnValue=''}});
+render()
+</script>
+{% endblock %}

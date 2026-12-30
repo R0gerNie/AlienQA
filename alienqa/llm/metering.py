@@ -100,6 +100,8 @@ class MeteringSink:
         atomic_write_json(self.directory / relative, private)
         row = {"schema_version": VERSION, "run_id": self.run_id, "call_id": call_id,
                "role": role, "step_id": context.get("step_id"), "action_id": context.get("action_id"),
+               "module_id": context.get("module_id"), "session_id": context.get("session_id"),
+               "task_id": context.get("task_id"),
                "phase": context.get("phase", role), "purpose": purpose,
                "parent_call_id": context.get("parent_call_id"), "sample_index": context.get("sample_index"),
                "prompt_version": context.get("prompt_version", "roles-v1"),

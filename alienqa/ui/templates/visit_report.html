@@ -1,0 +1,93 @@
+<!doctype html>
+<html lang="{{ language }}">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; style-src 'unsafe-inline'">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>{{ spec.title }} · AlienQA</title>
+<style>
+*{box-sizing:border-box}body{font:16px/1.55 system-ui,sans-serif;background:#f4f7fa;margin:0;color:#193349;overflow-wrap:anywhere}
+main{max-width:1000px;padding:22px;margin:auto}article,details,.box{padding:18px;margin:15px 0;border:1px solid #cfdae3;border-radius:11px;background:white}
+p,dl{margin:6px 0}dt{font-weight:650;color:#39566f}dd{margin:0}dl{display:grid;grid-template-columns:minmax(110px,23%) 1fr;gap:8px}img{max-width:100%;height:auto}
+small{color:#526779}summary{cursor:pointer;color:#164d83}h1,h2,h3{margin:0 0 10px;line-height:1.3}h1{font-size:1.9rem}
+.guide{background:#e7f2ff;padding:15px;border-radius:8px}.row{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+@media(max-width:620px){main,article,details{padding:10px}dl,.row{display:block}dd{margin-bottom:6px}}
+</style></head>
+{% macro t(zh,en) %}{{zh if language=='zh' else en}}{% endmacro %}
+{% macro route(p) %}
+<p><b>{{p.stop}}</b> · {{p.attempts}} {{t('次调用','attempts')}}</p>
+{% for f in p.frames if f.decision %}{{ f.selected or f.decision.action }} <small>({{f.result}})</small>{% if not loop.last %} → {% endif %}{% endfor %}
+{% if p.frames and p.frames[-1].decision %}
+{% set end=p.frames[-1].decision %}
+{% if p.stop=='finish' %}<p>{{t('访客自述的退出原因','Reported exit')}} · {{end.exit}}</p>{% endif %}
+<p>{{t('最后的想法','Last reported aim')}} · {{end.aim or '—'}}</p>
+<p>{{t('考虑的下一步','Possible next step')}} · {{end.next or '—'}}</p>
+{% endif %}
+{% endmacro %}
+<body><main>
+<small>AlienQA / {{t('模拟访问记录','Simulated visits')}} · {{state.created}} · {{state.status}}</small>
+<h1>{{ spec.title }}</h1>
+<p>{{state.visitors|length}} {{t('位访客','visitors')}} · {{state.attempts}} / {{spec.max_calls}} {{t('次调用','attempts')}} · {{state.model}} / {{state.reviewer}}</p>
+<p>{{t('每人动作上限','Actions per visitor')}} {{spec.max_actions}} · {{t('全组秒数上限','Study seconds')}} {{spec.max_seconds}}</p>
+<small>{{t('配置','Study')}} {{state.study_hash[:12]}} · {{t('页面','Page')}} {{state.document_hash[:12] if state.document_hash else t('网址内容未冻结','Live URL, content not frozen')}}</small>
+<p class="guide">{{t('仅为模拟。操作记录与访客自述分开列出。意向不证明执行，技术停止与主动离开分别记录。','Simulation only. Actions and visitor accounts are shown separately. Intent does not prove execution. Technical stops are distinct from voluntary exits.')}}</p>
+{% if state.error %}<p>{{state.error}}</p>{% endif %}
+{% if baseline %}
+<section class="box"><h2>{{t('访问对照','Comparison')}}</h2>
+<p>{{t('左侧','Left')}} · {{baseline.created}} / {{baseline.model}} · {{baseline.study_hash[:12]}}<br>{{t('右侧','Right')}} · {{state.created}} / {{state.model}} · {{state.study_hash[:12]}}</p>
+<small>{{t('按同名访客配对。配置、页面、预算与随机性均可能影响结果。','Paired by visitor name. Inputs, pages, budgets and randomness can affect outcomes.')}}</small>
+{% for p in state.visitors %}
+{% set old=baseline.visitors|selectattr('name','equalto',p.name)|first %}
+<h3>{{p.name}} · {{ t('新角色','New visitor') if not old else t('角色相同','Same profile') if p.profile_hash==old.profile_hash else t('角色已修改','Profile changed') }}</h3>
+<div class="row"><div>{{route(old) if old else '—'}}</div><div>{{route(p)}}</div></div>
+{% endfor %}
+{% for old in baseline.visitors if old.name not in state.visitors|map(attribute='name') %}
+<p>{{old.name}} · {{t('仅在对照组','Baseline only')}}</p>
+{% endfor %}
+</section>
+{% endif %}
+{% set keys={'role':t('身份与经验','Role'), 'context':t('处境','Context'),'knowledge':t('已知','Prior knowledge'),'unknowns':t('未知','Unknowns'),'intent':t('初始目的','Initial aim'),'preferences':t('偏好','Preferences'),'trust':t('信任依据','Trust'),'readiness':t('行动意愿','Readiness'),'stop_when':t('停止条件','Exit criteria'),'language':t('语言','Language')} %}
+{% for p in state.visitors %}
+{% set profile=spec.personas[loop.index0] %}
+<article>
+<h2>{{loop.index}} · {{p.name}}</h2>
+<small>{{profile.width}} × {{profile.height}} · {{p.profile_hash[:12]}} · {{t('拦截请求','Blocked requests')}} {{p.blocked_requests}}</small>
+<details><summary>{{t('访问前的角色设定','Prior profile')}}</summary>
+<dl>{% for k,label in keys.items() if profile[k] %}<dt>{{label}}</dt><dd>{{profile[k]}}</dd>{% endfor %}</dl>
+</details>
+<p><b>{{t('初始目的','Initial purpose')}}</b> · {{profile.intent or t('自由探索','Open exploration')}}</p>
+{{route(p)}}
+{% if p.frames %}
+<h3 style="margin-top:18px">{{t('访客自述的变化','Visitor-reported changes')}}</h3>
+{% set memory=namespace(aim=profile.intent) %}
+{% for f in p.frames if f.decision %}
+{% set d=f.decision %}
+{% if d.learned or d.friction or (d.aim and d.aim!=memory.aim) %}
+<div style="border-left:3px solid #a8c8e7;padding-left:12px;margin:12px 0">
+<small>{{t('画面','Frame')}} {{f.number}}</small>
+{% if d.aim and d.aim!=memory.aim %}<p><b>{{t('此刻目的','Current aim')}}</b> · {{d.aim}}</p>{% set memory.aim=d.aim %}{% endif %}
+{% if d.learned %}<p>{{t('新认识','Learned')}} · {{d.learned}}</p>{% endif %}
+{% if d.friction %}<p>{{t('困难','Friction')}} · {{d.friction}}</p>{% endif %}
+</div>
+{% endif %}
+{% endfor %}
+{% if p.frames[-1].decision and p.frames[-1].decision.question %}<p><b>{{t('仍待了解','Still unknown')}}</b> · {{p.frames[-1].decision.question}}</p>{% endif %}
+{% endif %}
+{% if p.error %}<p>{{p.error}}</p>{% endif %}
+{% if p.review %}<div class="guide"><b>{{t('独立复盘','Independent review')}} · {{t('画面','Frames')}} {{p.review.frames|join(', ')}}</b>
+<p>{{p.review.observed}}</p><p>{{p.review.uncertain}}</p></div>
+{% elif p.review_error %}<p>{{t('复盘未完成','Review unavailable')}} · {{p.review_error}}</p>{% endif %}
+{% for f in p.frames %}
+<details><summary>{{f.number}} · {{f.selected or (f.decision.action if f.decision else '—')}} · {{f.result}}</summary>
+{% if f.decision %}
+<dl>
+{% for k,label in [('observation',t('所见','Saw')),('aim',t('此刻目的','Current aim')),('learned',t('新认识','Learned')),('question',t('疑问','Open question')),('friction',t('困难','Friction')),('expected',t('操作前预期','Expected')),('next',t('可能的下一步','Possible next step'))] if f.decision[k] %}<dt>{{label}}</dt><dd>{{f.decision[k]}}</dd>{% endfor %}
+{% if f.result=='finish' %}<dt>{{t('自述退出原因','Stated exit')}}</dt><dd>{{f.decision.exit}}</dd>{% endif %}
+</dl>
+{% endif %}
+{% if f.data %}<img loading="lazy" alt="{{t('画面','Frame')}} {{f.number}}" src="data:image/png;base64,{{f.data}}">{% else %}<p>{{t('截图缺失或已更改','Screenshot missing or changed')}}</p>{% endif %}
+</details>
+{% endfor %}
+</article>
+{% endfor %}
+</main></body></html>

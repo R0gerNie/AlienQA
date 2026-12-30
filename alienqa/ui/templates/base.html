@@ -2,10 +2,12 @@
 <html lang="{{ language }}">
 <head>
   <meta charset="utf-8">
+  {% if active=="visits" %}<meta name="viewport" content="width=device-width,initial-scale=1">{% endif %}
   <title>{{ _('AlienQA 控制台') }}</title>
   <style>
     body { font-family: system-ui, -apple-system, "Segoe UI", sans-serif; margin: 0; color: #1f2328; }
     nav { background: #24292f; color: #fff; padding: .6em 1.2em; display: flex; gap: 1.2em; }
+    nav { flex-wrap:wrap; align-items:center; }
     nav a { color: #fff; text-decoration: none; }
     nav a.active { font-weight: 700; border-bottom: 2px solid #58a6ff; }
     main { max-width: 980px; margin: 1.5rem auto; padding: 0 1rem; }
@@ -48,6 +50,7 @@
 <body>
   <nav>
     <a href="/" class="{{ 'active' if active == 'run' }}">{{ _('运行扫描') }}</a>
+    <a href="/visits" class="{{ 'active' if active == 'visits' }}">{{ '用户模拟' if language == 'zh' else 'Simulated visits' }}</a>
     <a href="/history" class="{{ 'active' if active == 'history' }}">{{ _('历史项目') }}</a>
     <a href="/settings" class="{{ 'active' if active == 'settings' }}">{{ _('设置（密钥）') }}</a>
     <span style="margin-left:auto;display:flex;gap:.7em;" aria-label="Language"><a href="{{ language_url('zh') }}" lang="zh" {% if language == 'zh' %}aria-current="true"{% endif %}>中文</a><a href="{{ language_url('en') }}" lang="en" {% if language == 'en' %}aria-current="true"{% endif %}>English</a></span>

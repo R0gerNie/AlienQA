@@ -8,6 +8,10 @@ AlienQA simulates an external user who understands the relevant industry but is 
 
 It is an experimental local tool for independent developers working on QA, UX and product experience. It scans running web applications and produces HTML reports that you can read offline.
 
+## Simulated visits
+
+Open **Simulated visits** (`/visits`) in the console. Edit a visitor's background, prior knowledge and optional intent, then run one or more fresh visits. Export the profiles as JSON, inspect offline reports or compare visits across versions. Use synthetic data only. Runs send screenshots and observations to the selected model and may incur charges. `python -m alienqa.visits study.json` validates inputs without model calls. See [configuration and limits](docs/engineering/simulated-visits.md).
+
 ## What it looks for
 
 - A save operation gives no feedback, leaving users unsure whether it succeeded.
