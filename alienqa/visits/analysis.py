@@ -27,6 +27,8 @@ _VISIBLE = (
     "expanded",
     "current",
     "action",
+    "multiline",
+    "empty",
 )
 _SCROLL = ("up", "down", "top", "modal", "dialog")
 ACTION_RESULTS = {
@@ -34,6 +36,8 @@ ACTION_RESULTS = {
     "selected",
     "scrolled",
     "filled",
+    "edited",
+    "cleared",
     "options_shown",
 }
 INTERCEPTS = {
@@ -41,7 +45,7 @@ INTERCEPTS = {
     "transfer_intent",
     "external_intent",
 }
-NORMAL_ENDS = {"finish"} | INTERCEPTS
+NORMAL_ENDS = {"finish", "edit_intercepted"} | INTERCEPTS
 DIMENSIONS = ("understanding", "ability", "motivation", "interest", "trust", "decision")
 
 
@@ -62,7 +66,7 @@ def actor_profile(person):
 
 def browser_inputs(spec, profile):
     return (
-        {k: spec[k] for k in ("browser", "target", "fragment")},
+        {k: spec[k] for k in ("browser", "target", "fragment", "text_editing") if k in spec},
         {k: profile[k] for k in ("width", "height", "terms")},
     )
 
@@ -118,7 +122,7 @@ def control_changes(previous, current):
 
 def execution_status(result):
     """A chosen action may be withheld or fail. A forced last frame is observation only."""
-    if result in INTERCEPTS:
+    if result in INTERCEPTS or result == "edit_intercepted":
         return "intercepted"
     if result in ACTION_RESULTS:
         return "performed"
@@ -140,6 +144,15 @@ def interceptions(person):
         for f in person["frames"]
         if f["result"] in INTERCEPTS and f.get("decision")
     ]
+
+
+def edit_summary(frame):
+    """Bounded observations for other roles. No field handles, hashes or input text."""
+    item = frame["edit"]
+    result = {k: item[k] for k in ("operation", "status", "truncated", "blocked_effect") if k in item}
+    for k in ("before", "proposed", "after"):
+        result[k + "_length"] = item[k]["length"] if item.get(k) is not None else None
+    return result
 
 
 def trace_of(person):
@@ -165,6 +178,14 @@ def trace_of(person):
             question=d["question"],
             next=d["next"],
         )
+        if "edit" in f and status != "limit":
+            row["edit"] = edit_summary(f)
+        if f.get("page_text_changes"):
+            row["page_text_changes"] = [
+                dict(label=f["view"]["controls"][c["id"] - 1]["label"],
+                     before_length=c["before"]["length"], after_length=c["after"]["length"])
+                for c in f["page_text_changes"]
+            ]
         if "control_changes" in f:
             row["control_changes"] = f["control_changes"]
         if f["result"] == "finish":
@@ -243,17 +264,27 @@ def indicator_evidence(person, indicator):
     label = indicator["label"]
     for f in person["frames"]:
         controls = f["view"]["controls"]
-        if label and any(item.get("label") == label for item in controls):
+        editing = indicator["event"] in {"edited", "cleared"}
+        eligible = [item for item in controls if not editing or item.get("action") == "edit"]
+        if label and any(item.get("label") == label for item in eligible):
             available.append(f["number"])
         if f["result"] != indicator["event"] or not f.get("decision"):
             continue
         ref = f["decision"]["id"]
         if not 1 <= ref <= len(controls):
             continue
+        if editing:
+            record = f.get("edit", {})
+            if (controls[ref - 1] not in eligible or f["decision"]["action"] != "edit"
+                    or record.get("status") not in ("applied", "truncated")
+                    or record.get("before") == record.get("after")
+                    or record.get("candidate") != record.get("after")
+                    or (record.get("operation") == "clear") != (indicator["event"] == "cleared")):
+                continue
         if label:
             if controls[ref - 1].get("label") != label:
                 continue
-            if sum(c.get("label") == label for c in controls) > 1:
+            if sum(c.get("label") == label for c in eligible) > 1:
                 ambiguous.append(f["number"])
                 continue
         hits.append(f["number"])
@@ -360,6 +391,11 @@ def assessment(state, spec):
                 interpretation_error=p.get("value_error"),
             )
         )
+        if spec.get("text_editing"):
+            visitors[-1]["edits"] = [
+                dict(frame=f["number"], target=f["selected"], outcome=f["result"], **edit_summary(f))
+                for f in p["frames"] if "edit" in f and f["result"] not in ("time_budget", "action_limit")
+            ]
         counts = sections.setdefault(
             mode,
             [

@@ -23,7 +23,9 @@ small{color:#526779}summary{cursor:pointer;color:#164d83}h1,h2,h3{margin:0 0 10p
 {% set modes={'general':t('通用首访','General first visit'),'situated':t('情境首访','First visit with context'),'assigned':t('指定任务','Assigned task'),'returning':t('自述回访','Declared return'),'unclassified':t('未分类','Unclassified')} %}
 {% set statuses={'observed':t('有记录','Observed'),'not_observed':t('未观察到动作','Not observed'),'unavailable':t('未见此名称','Label not seen'),'incomplete':t('观察中断','Incomplete'),'not_started':t('未开始','Not started'),'ambiguous':t('同名难以区分','Ambiguous label')} %}
 {% set dimensions={'understanding':t('理解','Understanding'),'ability':t('执行能力','Ability'),'motivation':t('动机','Motivation'),'interest':t('兴趣','Interest'),'trust':t('信任','Trust'),'decision':t('决定','Decision')} %}
-{% set events={'clicked':t('点击','Click'),'selected':t('选择','Selection'),'filled':t('填写搜索','Search entry'),'external_intent':t('尝试外跳','External attempt'),'transfer_intent':t('尝试复制或下载等','Transfer attempt'),'submit_intent':t('尝试提交','Submission attempt')} %}
+{% set events={'clicked':t('点击','Click'),'selected':t('选择','Selection'),'filled':t('填写搜索','Search entry'),'edited':t('确认写入文本','Confirmed text edit'),'cleared':t('确认清空文本','Confirmed clear'),'external_intent':t('尝试外跳','External attempt'),'transfer_intent':t('尝试复制或下载等','Transfer attempt'),'submit_intent':t('尝试提交','Submission attempt')} %}
+{% set operations={'append':t('追加','Append'),'replace':t('替换','Replace'),'clear':t('清空','Clear')} %}
+{% set edits={'planned':t('仅拟定','Proposed only'),'applied':t('已生效','Applied'),'truncated':t('已截断','Truncated'),'unchanged':t('无变化','Unchanged'),'stale':t('目标已变化','Stale target'),'denied':t('执行器拒绝写入','Write denied'),'cancelled':t('页面阻止输入','Cancelled by page'),'reverted':t('已恢复原文','Reverted'),'rewritten':t('页面改写','Rewritten by page'),'unconfirmed':t('未能确认','Unconfirmed')} %}
 {% macro refs(person, numbers) -%}
 {% for n in numbers %}<a class="frame-link" href="#v{{person.index}}-f{{n}}">#{{n}}</a>{% else %}—{% endfor %}
 {%- endmacro %}
@@ -31,6 +33,10 @@ small{color:#526779}summary{cursor:pointer;color:#164d83}h1,h2,h3{margin:0 0 10p
 {% macro route(p) %}
 <p><b>{{p.stop}}</b> · {{p.attempts}} {{t('次调用','attempts')}}</p>
 {% for f in p.frames if f.decision %}{{ f.selected or f.decision.action }} <small>({{f.result}})</small>{% if not loop.last %} → {% endif %}{% endfor %}
+{% for f in p.frames if f.edit and f.result not in ['action_limit','time_budget'] %}
+<p class="tag">{{refs(p,[f.number])}} {{f.selected}} · {{operations[f.edit.operation]}} · <b>{{edits[f.edit.status]}}</b>
+{% if f.edit.blocked_effect %} · {{t('已拦截页面联动','Page effect blocked')}} ({{f.edit.blocked_effect}}){% endif %}</p>
+{% endfor %}
 {% for item in p.interceptions %}
 <p class="tag"><b>{{t('执行器已拦截','Intercepted')}}</b> · {{events[item.event]}} · {{item.target or item.choice}} {{refs(p,[item.frame])}}</p>
 {% endfor %}
@@ -52,6 +58,9 @@ small{color:#526779}summary{cursor:pointer;color:#164d83}h1,h2,h3{margin:0 0 10p
 {% if not state.document_hash %}<small>{{t('独立浏览器无法重置服务端数据。','A fresh browser cannot reset server state.')}}</small>{% endif %}
 {% if state.actor_prompt_hash %}<small>{{t('访客指令摘要','Visitor instruction digest')}} · {{state.actor_prompt_hash[:12]}}</small>{% endif %}
 <p class="guide">{{t('模拟中，访客先选择，执行器再检查权限。被拦截的选择只表明访客选了这个控件。自述、已执行的操作、主动离开和技术停止分别核对。','The visitor chooses before the browser checks permissions. An interception records a choice only. Review statements, actions, voluntary exits and technical stops separately.')}}</p>
+{% if spec.text_editing %}
+<p class="guide"><b>{{t('本地文本编辑已启用','Local text editing enabled')}}</b> · {{t('仅统计读回确认的写入。清空、页面改写及自动触发的外部操作单独记录。输入不代表已提交。截图可能含有原文。','Only verified edits count. Clearing, page rewrites and automatic external effects are separate. Editing does not establish submission. Screenshots may contain text.')}}</p>
+{% endif %}
 {% if spec.evaluation %}
 <section class="box" id="assessment">
 <h2>{{t('业务价值评估','Business value assessment')}}</h2>
@@ -153,6 +162,15 @@ small{color:#526779}summary{cursor:pointer;color:#164d83}h1,h2,h3{margin:0 0 10p
 {% if f.result=='finish' %}<dt>{{t('自述退出原因','Stated exit')}}</dt><dd>{{f.decision.exit}}</dd>{% endif %}
 </dl>
 {% endif %}
+{% if f.edit %}
+{% set edit=f.edit %}
+<p><b>{{operations[edit.operation]}} · {{edits[edit.status]}}</b> · {{t('原有字数','Before')}} {{edit.before.length}} · {{t('拟输入字数','Proposed input')}} {{edit.proposed.length}} · {{t('读回字数','Read back')}} {{edit.after.length if edit.after else '—'}}</p>
+{% if edit.truncated %}<small>{{t('受控件长度限制，拟写入内容已截断。','The field length limit shortened the proposed edit.')}}</small>{% endif %}
+{% if edit.blocked_effect %}<p>{{t('页面在编辑时触发操作，已拦截。单独记录，未计作访客主动选择。','An effect during editing was blocked and excluded from deliberate visitor choices.')}} {{edit.blocked_effect}}</p>{% endif %}
+{% endif %}
+{% for change in f.page_text_changes %}
+<p>{{t('同一文本框的页面变化','Page change in the same field')}} · {{f.view.controls[change.id-1].label}} · {{change.before.length}} → {{change.after.length}} {{t('个字符，不能归因于访客输入。','characters. Attribution to typing is unknown.')}}</p>
+{% endfor %}
 {% if f.control_changes %}
 {% set delta=f.control_changes %}
 {% if delta.appeared or delta.disappeared or delta.states %}

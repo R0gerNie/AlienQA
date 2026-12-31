@@ -9,7 +9,7 @@ from urllib.parse import urlsplit
 FIELDS = ("name", "role", "context", "knowledge", "unknowns", "intent",
           "preferences", "trust", "readiness", "stop_when", "language", "terms")
 MODES = {"general", "situated", "assigned", "returning", "unclassified"}
-EVENTS = ("clicked", "selected", "filled", "external_intent", "transfer_intent", "submit_intent")
+EVENTS = ("clicked", "selected", "filled", "edited", "cleared", "external_intent", "transfer_intent", "submit_intent")
 DEFAULTS = {"browser": "chrome", "max_actions": 12, "max_seconds": 600, "max_calls": 32}
 LIMITS = {"max_actions": (1, 80), "max_seconds": (10, 7200), "max_calls": (1, 500),
           "width": (320, 2048), "height": (320, 1600)}
@@ -91,9 +91,17 @@ def study(data):
     allowed = {"schema_version", "title", "target", "fragment", "personas"} | set(DEFAULTS)
     extra = {}
     if version == 2:
-        allowed.add("evaluation")
+        allowed.update(("evaluation", "text_editing"))
+        if type(data.get("text_editing", False)) is not bool:
+            raise ValueError("Expected a boolean text_editing flag")
+        if data.get("text_editing"):
+            extra["text_editing"] = True
         if "evaluation" in data:
             extra["evaluation"] = evaluation(data["evaluation"])
+            if not extra.get("text_editing") and any(
+                r["event"] in {"edited", "cleared"} for r in extra["evaluation"]["indicators"]
+            ):
+                raise ValueError("Enable text editing to measure text changes")
     if set(data) - allowed:
         raise ValueError("Unexpected study fields")
     rows = data.get("personas")
@@ -105,6 +113,8 @@ def study(data):
     target = _text(data.get("target"), "target", 2048, True)
     # Imported configurations cannot authorize protocols or extra data sources.
     if not Path(target).is_absolute():
+        if extra.get("text_editing"):
+            raise ValueError("Text editing requires a standalone local HTML file")
         parsed = urlsplit(target)
         if (parsed.scheme not in ("http", "https") or not parsed.hostname or parsed.username is not None
                 or parsed.password is not None or parsed.fragment or "\\" in target or

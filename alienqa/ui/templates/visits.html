@@ -68,6 +68,10 @@ main{max-width:1090px}body{background:#f5f7fa}nav{row-gap:10px}.workspace{--line
    <input type="text" data-study="target" maxlength="2048" placeholder="/…/index.html">
    <span class="help">{{t('单文件在隔离页面内打开。网址模式只尝试同源静态 GET，请使用可重置的测试环境。','Single files open in isolation. URL mode attempts same-origin static GETs only. Use a resettable test site.')}}</span>
   </label>
+  <div class="wide isolate">
+   <label class="switch"><input type="checkbox" id="text-editing">{{t('允许访客自行编辑普通文本框','Let visitors edit plain text fields')}}</label>
+   <p class="help">{{t('仅限经授权的本地合成 HTML。访客可追加、替换、清空，或保留原文。请勿提供示范答案。截图和观察可能包含输入内容。','For authorized synthetic local HTML only. Visitors can append, replace, clear or leave the text alone. Omit example answers. Screenshots and observations may contain the text.')}}</p>
+  </div>
  </div>
 </div>
 <p class="help">{{t('访客按自己的处境选择下一步。请把实验的执行限制留给浏览器，避免用它们暗示访客应当如何选择。被拦截的外跳、转移和提交会单列为尝试。','Let each visitor choose based on their own situation. Keep browser restrictions out of the profile. Intercepted navigation, transfers and submissions are recorded separately.')}}</p>
@@ -132,6 +136,7 @@ main{max-width:1090px}body{background:#f5f7fa}nav{row-gap:10px}.workspace{--line
   <template id="indicator-row"><div class="indicator">
    <label>{{t('记录事件','Event')}}<select class="event">
     <option value="clicked">{{t('点击','Click')}}</option><option value="selected">{{t('选择选项','Select option')}}</option>
+    <option value="edited">{{t('确认写入文本','Confirmed text edit')}}</option><option value="cleared">{{t('确认清空文本','Confirmed clear')}}</option>
     <option value="filled">{{t('填写搜索','Search entry')}}</option><option value="transfer_intent">{{t('尝试复制或下载等','Transfer attempt')}}</option>
     <option value="external_intent">{{t('尝试外跳','External attempt')}}</option><option value="submit_intent">{{t('尝试提交','Submission attempt')}}</option>
    </select></label>
@@ -155,6 +160,7 @@ main{max-width:1090px}body{background:#f5f7fa}nav{row-gap:10px}.workspace{--line
   <p id="estimate"></p><p class="help" id="selectedName"></p>
   <p class="help">{{t('每位访客使用新浏览器。结束、复盘、失败及回退也消耗调用。后续角色可能因预算不足未开始。','Fresh browser per visitor. Finishing, review, failures and fallbacks use calls. Later visitors may be skipped at the limit.')}}</p>
  </div>
+ <label class="switch" id="editing-permission" hidden><input type="checkbox" id="edit-consent" autocomplete="off">{{t('已确认该本地页面仅含合成数据，本次允许访客编辑文本。','I confirm this local page uses synthetic data only and authorize text edits for this run.')}}</label>
  <label><input type="checkbox" id="consent"> {{t('我已核对目标和角色，允许将模拟信息、截图和观察发送给已配置的模型，可能产生费用。','I checked the target and profiles and authorize sending synthetic data, screenshots and observations to the configured models. Charges may apply.')}}</label>
  <p class="help">{{t('请勿使用真实隐私数据。导入、保存与检查配置均不会访问目标或调用模型。草稿保存在此浏览器。','Exclude personal data. Import, save and validation neither open the target nor call a model. Drafts stay in this browser.')}}</p>
  <p role="status" id="notice" class="note"></p>
@@ -187,7 +193,15 @@ function estimate(){
  const calls=cap?Math.min(study.max_calls,cap):study.max_calls;
  el('estimate').textContent=model+' · '+people().length+t(' 位访客',' visitors')+' · '+t('最多 ','up to ')+calls+t(' 次调用',' calls');
 }
-function resetConsent(){el('consent').checked=false;el('single').disabled=el('start').disabled=true}
+function checkConsent(){
+ const allow=el('consent').checked && (!study.text_editing || el('edit-consent').checked)
+ el('single').disabled=el('start').disabled=!allow
+ return allow
+}
+function resetConsent(){
+ el('consent').checked=el('edit-consent').checked=false
+ checkConsent()
+}
 function edited(){dirty=true;resetConsent();notice();estimate()}
 function redraw(){
  el('count').textContent=people().length+' / 12';
@@ -234,6 +248,7 @@ function indicatorView(){
     field.value=item[key]
     field.oninput=()=>{item[key]=field.value;edited()}
   }
+  for(const option of node.querySelectorAll('option[value=edited],option[value=cleared]'))option.disabled=!study.text_editing
   node.querySelector('.remove-indicator').onclick=()=>{rows.splice(i,1);edited();indicatorView()}
   return node
  }))
@@ -260,8 +275,17 @@ el('evaluate').onchange=()=>{
 el('add-indicator').onclick=()=>{study.evaluation.indicators.push({event:'clicked',label:''});edited();indicatorView()}
 el('research-question').oninput=e=>{study.evaluation.question=e.target.value;edited()}
 el('interpret').onchange=e=>{study.evaluation.interpret=e.target.checked;edited()}
+function editingView(){
+ el('text-editing').checked=!!study.text_editing
+ el('editing-permission').hidden=!study.text_editing
+}
+el('text-editing').onchange=e=>{
+ if(e.target.checked){upgrade();study.text_editing=true}
+ else delete study.text_editing
+ edited();editingView();researchView();modeView()
+}
 function render(){
- modeView();researchView()
+ editingView();modeView();researchView()
  document.querySelectorAll('[data-person],[data-study]').forEach(field=>{
    const {person,study:setting}=field.dataset, prop=person||setting, obj=person?people()[index]:study;
    field.value=obj[prop]??'';
@@ -296,17 +320,18 @@ el('file').onchange=guard(async()=>{
  if(dirty&&!confirm(t('用新配置替换未保存的更改？','Replace unsaved changes?')))return;
  study=spec;shelved=null;index=0;edited();render();notice(t('已导入。请确认访问对象和配置。','Imported. Review the target and configuration.'))
 });
-el('consent').onchange=()=>el('single').disabled=el('start').disabled=!el('consent').checked;
+el('consent').onchange=el('edit-consent').onchange=checkConsent;
 function run(single){return guard(async()=>{
- if(!el('consent').checked)return;
+ if(!checkConsent())return;
+ const confirm_text_editing=!!study.text_editing && el('edit-consent').checked
  resetConsent();
  const selected=single?{...study,personas:[people()[index]]}:study;
- const {id}=await post('',{study:selected,confirm:true});
+ const {id}=await post('',{study:selected,confirm:true,confirm_text_editing});
  if(single){try{localStorage.setItem(key,JSON.stringify(study))}catch{}}
  dirty=false;location.assign('/visits/'+id)
 })}
 el('single').onclick=run(true);el('start').onclick=run(false);
 window.addEventListener('beforeunload',e=>{if(dirty){e.preventDefault();e.returnValue=''}});
-render()
+resetConsent();render()
 </script>
 {% endblock %}

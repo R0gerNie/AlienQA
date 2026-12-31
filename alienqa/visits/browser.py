@@ -5,6 +5,7 @@ from urllib.parse import urlsplit
 from playwright.sync_api import sync_playwright
 
 from ..driver.playwright_driver import PlaywrightDriver
+from .editing import ELIGIBLE, WRITE, edit_result, planned_edit
 
 _PREVIEW = "https://preview.invalid/"
 _SELECTOR = ('a[href],button,summary,select,input[type=checkbox],input[type=radio],'
@@ -12,7 +13,9 @@ _SELECTOR = ('a[href],button,summary,select,input[type=checkbox],input[type=radi
              '[role=switch],[role=option],[role=searchbox]')
 # The executor retains opaque DOM positions and destinations. Only the visible
 # labels, states and per-frame numbers below cross the model boundary.
-_DISCOVER = r"""els => {
+_EDIT_SELECTOR = _SELECTOR + ',input:not([type]),input[type=text],textarea'
+_DISCOVER = r"""(els,registry) => {
+ const eligible = __ELIGIBLE__;
  const dialog = document.querySelector('dialog[open], [role=dialog][aria-modal=true]');
  const visible = e => e.checkVisibility({checkOpacity:true,checkVisibilityCSS:true});
  const active = dialog && visible(dialog) ? dialog : null;
@@ -82,11 +85,28 @@ _DISCOVER = r"""els => {
    const own=tag==='input' && el.type==='submit' ? el.value :
       tag==='input'||tag==='select'?'':labelName(el);
    const wrapper=el.labels && Array.from(el.labels).find(l=>inside(l)&&!excluded(l)&&visible(l));
-   const label=compact(candidate.name || own || (wrapper && labelName(wrapper)) ||
-      (el.matches(':placeholder-shown')?el.placeholder:''));
+   const textField=registry && (tag==='textarea' || (tag==='input' && el.type==='text' && role!=='searchbox'));
+   let named='', placeholder=el.matches(':placeholder-shown')?el.placeholder:'';
+   if(textField){
+     const ref=document.getElementById(el.getAttribute('aria-labelledby')||'');
+     if(ref && inside(ref) && !excluded(ref) && visible(ref)) named=labelName(ref);
+     if(placeholder){
+       const css=getComputedStyle(el,'::placeholder');
+       if(css.opacity==='0' || css.visibility!=='visible' || css.color==='rgba(0, 0, 0, 0)' ||
+          css.webkitTextFillColor==='rgba(0, 0, 0, 0)') placeholder='';
+     }
+   }
+   const label=compact(candidate.name || own || (wrapper && labelName(wrapper)) || named || placeholder);
    const view={label,role};
    const item={view,index,x,y,tag,href:el.closest('a[href]')?.href||'', options:[]};
    if(candidate.binding) item.binding=candidate.binding;
+   if(textField){
+     const key=registry.keys.get(el);
+     if(!eligible(el,label || key)) return;
+     if(!key) registry.keys.set(el,registry.generation+"."+(++registry.next));
+     item.edit={key:registry.keys.get(el), id:el.id, name:el.name, value:el.value, limit:el.maxLength};
+     Object.assign(view,{role:'textbox',action:'edit',multiline:tag==='textarea',empty:el.value===''});
+   }
    if(tag==='select'){
      view.selected=compact(el.selectedOptions[0]?.label);
      for(const o of el.options){
@@ -110,7 +130,8 @@ _DISCOVER = r"""els => {
  const root=active && active.scrollHeight>active.clientHeight+1 ? active : document.scrollingElement;
  return {items, scroll:{up:root.scrollTop>1,down:root.scrollTop+root.clientHeight<root.scrollHeight-1,
         modal:!!active, top:Math.round(root.scrollTop), dialog:root===active}};
-}"""
+}""".replace("__ELIGIBLE__", ELIGIBLE)
+_WRITE = WRITE.replace("__DISCOVER__", _DISCOVER)
 _GUARDS = r"""() => {
  let event = '';
  const note = kind => { if(!event) event = kind; };
@@ -144,6 +165,19 @@ _GUARDS = r"""() => {
 }"""
 
 
+_NO_READ = r"""() => {
+ addEventListener('paste',e=>{e.preventDefault();e.stopImmediatePropagation()},true);
+ const exec=Document.prototype.execCommand;
+ if(exec) Document.prototype.execCommand=function(command,...args){
+    return String(command).toLowerCase()==='paste'?false:exec.call(this,command,...args);
+ };
+ if(navigator.clipboard){
+   for(const method of ['read','readText'])
+     navigator.clipboard[method]=async()=>{throw new DOMException('Unavailable','NotAllowedError')};
+ }
+}"""
+
+
 def origin(url):
     p = urlsplit(url)
     return (p.scheme, p.hostname, p.port or (443 if p.scheme == "https" else 80))
@@ -154,6 +188,13 @@ class VisitBrowser(PlaywrightDriver):
 
     def __init__(self, spec, profile, document):
         super().__init__(browser=spec["browser"], viewport={k:profile[k] for k in ("width", "height")})
+        self.editing = spec.get("text_editing", False) is True
+        if self.editing and document is None:
+            raise ValueError("Editing requires an offline document")
+        self._selector = _EDIT_SELECTOR if self.editing else _SELECTOR
+        self._registry = None
+        self._generation = 0
+        self.last_edit = None
         self.document = document
         self.entry = _PREVIEW if document is not None else spec["target"]
         self.fragment = spec["fragment"]
@@ -189,7 +230,11 @@ class VisitBrowser(PlaywrightDriver):
             self._context.route("**/*", self._route)
             self._context.route_web_socket("**/*", lambda ws: ws.close())
             self._context.add_init_script("(" + _GUARDS + ")()")
+            if self.editing:
+                self._context.add_init_script("(" + _NO_READ + ")()")
             self._page = self._context.new_page()
+            if self.editing:
+                self._page.on("domcontentloaded", self._new_document)
             self._page.set_default_timeout(4000)
             self._page.on("download", lambda _: setattr(self, "effect", "transfer_intent"))
             self._page.on("dialog", lambda d: d.dismiss())
@@ -205,10 +250,20 @@ class VisitBrowser(PlaywrightDriver):
     def __exit__(self, *args):
         self.close()
 
+    def _new_document(self):
+        # Keep hash changes within a document, but never reuse an identity
+        # across a reload of identical HTML.
+        self._generation += 1
+        self._registry = None
+
     def _scan(self):
         if origin(self._page.url) != origin(self.entry):
             raise ValueError("Visit left its permitted origin")
-        return self._page.locator(_SELECTOR).evaluate_all(_DISCOVER)
+        if self.editing and self._registry is None:
+            self._registry = self._page.evaluate_handle(
+                "generation => ({generation, keys:new WeakMap(), next:0})", self._generation
+            )
+        return self._page.locator(self._selector).evaluate_all(_DISCOVER, self._registry)
 
     def observe(self):
         page = self._page
@@ -239,11 +294,42 @@ class VisitBrowser(PlaywrightDriver):
             self._label_nodes = page.evaluate_handle("""([selector,pairs]) => {
                 const controls=document.querySelectorAll(selector), labels=document.getElementsByTagName('label');
                 return pairs.map(([i,j])=>[controls[i],labels[j]]);
-            }""", [_SELECTOR, proxies])
+            }""", [self._selector, proxies])
         png = page.screenshot(animations="disabled", timeout=4000)
         return public, png, frame
 
+    def _edit(self, decision, item):
+        if not self.editing or "edit" not in item:
+            return "invalid_target"
+        try:
+            self.last_edit, value = planned_edit(decision, item)
+        except ValueError:
+            return "invalid_target"
+        if value is None:
+            self.last_edit.update(status="denied", after=self.last_edit["before"])
+            return "edit_rejected"
+        status = self._page.evaluate(
+            _WRITE, [self._registry, self._selector, item, value, decision["operation"]]
+        )
+        self._page.wait_for_timeout(150)
+        # A blocked navigation can destroy the JS context before readback.
+        if self.effect == "navigation_blocked":
+            self.last_edit.update(status="unconfirmed", blocked_effect=self.effect)
+            return "edit_intercepted"
+        # Re-discover the same node. A replacement with identical markup is
+        # insufficient evidence, even when the replacement has the desired value.
+        live = [v["edit"] for v in self._scan()["items"] if "edit" in v
+                and v["edit"]["key"] == item["edit"]["key"]]
+        final = live[0]["value"] if live else None
+        outcome = edit_result(self.last_edit, status, final)
+        effect = self._page.evaluate("window.__alienVisitEffect") or self.effect
+        if effect:
+            self.last_edit["blocked_effect"] = effect
+            return "edit_intercepted"
+        return outcome
+
     def act(self, decision, frame):
+        self.last_edit = None
         if self._scan() != frame:
             return "stale_target"
         page = self._page
@@ -265,7 +351,11 @@ class VisitBrowser(PlaywrightDriver):
         if not 0 <= i < len(frame["items"]):
             return "invalid_target"
         item = frame["items"][i]
-        control = page.locator(_SELECTOR).nth(item["index"])
+        if action == "edit":
+            return self._edit(decision, item)
+        if "edit" in item:
+            return "invalid_target"
+        control = page.locator(self._selector).nth(item["index"])
         if item["transfer"]:
             return "transfer_intent"
         if item["submit"]:
@@ -287,7 +377,7 @@ class VisitBrowser(PlaywrightDriver):
                     const label=document.getElementsByTagName('label')[j];
                     return !!el && !!label && label.control===el && label.contains(document.elementFromPoint(x,y))
                         && pairs.some(([input,hit])=>input===el && hit===label);
-                }""", [_SELECTOR, item["index"], item["binding"]["label"], item["x"], item["y"]]):
+                }""", [self._selector, item["index"], item["binding"]["label"], item["x"], item["y"]]):
                     return "stale_target"
             page.mouse.click(item["x"], item["y"])
         else:

@@ -116,6 +116,8 @@ def register_visits(app):
         try:
             lang = get_language()
             spec = study(data.get("study"))
+            if spec.get("text_editing") and data.get("confirm_text_editing") is not True:
+                raise ValueError("Confirm text editing on an authorized synthetic local page")
             create(directory, spec, lang, app.config["config"])
             app.config["running"] = True
             jobs.start(token, directory.name, _worker,

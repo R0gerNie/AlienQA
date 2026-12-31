@@ -12,6 +12,8 @@ It is an experimental local tool for independent developers working on QA, UX an
 
 Open **Simulated visits** (`/visits`) in the console. Edit a visitor's background, prior knowledge and optional intent, then run one or more fresh visits. Export the profiles as JSON, inspect offline reports or compare visits across versions. Use synthetic data only. Runs send screenshots and observations to the selected model and may incur charges. `python -m alienqa.visits study.json` validates inputs without model calls. See [configuration and limits](docs/engineering/simulated-visits.md).
 
+Enable **Let visitors edit plain text fields** for an authorized local synthetic HTML file. Visitors may append, replace, clear or leave a field unchanged. Reports separate verified edits, page rewrites and blocked effects. Each run needs a fresh confirmation.
+
 Start with a general first visit or specify context, a task or a declared return. Review actions and visitor statements with links to screenshots. Optional **Business value assessment** checks predefined actions after all visits. Visitors and blind observers receive no research criteria. Extra model interpretation is off by default. Simulated actions cannot establish real demand.
 
 ## What it looks for
