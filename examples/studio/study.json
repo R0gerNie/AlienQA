@@ -1,0 +1,53 @@
+{
+  "schema_version": 2,
+  "title": "Saturday Studio · First look",
+  "target": "/replace-with-your-checkout/examples/studio/index.html",
+  "browser": "chrome",
+  "max_actions": 6,
+  "max_calls": 24,
+  "max_seconds": 600,
+  "text_editing": true,
+  "evaluation": {
+    "question": "Which visitors change the supplied note in their own words before attempting to keep a copy?",
+    "indicators": [
+      {
+        "event": "clicked",
+        "label": "View details"
+      },
+      {
+        "event": "clicked",
+        "label": "Add packing list"
+      },
+      {
+        "event": "edited",
+        "label": "My note"
+      },
+      {
+        "event": "transfer_intent",
+        "label": "Download note"
+      }
+    ],
+    "interpret": false
+  },
+  "personas": [
+    {
+      "name": "Alex",
+      "mode": "general",
+      "language": "English"
+    },
+    {
+      "name": "Robin",
+      "mode": "situated",
+      "role": "New resident",
+      "context": "I have a free afternoon this Saturday. I prefer activities that still work if it rains.",
+      "knowledge": "I have never taken a drawing class.",
+      "language": "English"
+    },
+    {
+      "name": "Sam",
+      "mode": "assigned",
+      "intent": "Make a short reminder for an outing, include the meeting point and keep a copy for later.",
+      "language": "English"
+    }
+  ]
+}

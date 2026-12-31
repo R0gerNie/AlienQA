@@ -1,5 +1,9 @@
 # Simulated visits
 
+[User guide](../user-guide.md) · [中文使用指南](../user-guide.zh-CN.md) · [Research methods](../research-methodology.md) · [Runnable example](../../examples/studio/README.md)
+
+This reference covers the `/visits` editor and `python -m alienqa.visits`. Regular scans use a separate browser policy and report format. In particular, a scan may submit a form and may start from a saved session. A simulated visitor starts with a fresh browser and records recognized submission attempts as intercepted effects.
+
 Open **Simulated visits** in the local AlienQA console. Define one to twelve people, their initial situations and optional purposes. Each person gets a fresh browser. A visit can end without any action. These traces provide hypotheses about usability. They do not establish customer demand, purchasing behavior, legal conclusions or QA pass rates.
 
 ## Quick start
@@ -12,7 +16,9 @@ python -m alienqa --ui --config config/codex.yaml
 
 At `http://127.0.0.1:5000/visits`, provide a standalone HTML file or a test URL. Save a browser-local draft or export a reusable study JSON. Loading a study and validating its shape do not access the target, open a browser or invoke a model. Check the target before granting the run permission. Select one visitor or run everyone in order. The current study is frozen on start. **Duplicate and edit** prepares a fresh run. An active study cannot be edited.
 
-This is an example data file for a fictional events listing. Change the path before visiting.
+For a complete local example, follow [Saturday Studio](../../examples/studio/README.md) from a Git checkout. It includes a synthetic page, three visitor profiles, four indicators and a helper that writes an absolute target path to an ignored file. The example directory is excluded from package distributions.
+
+The following independent configuration illustrates the fields for a fictional events listing. Supply your own page at the target path or change it before visiting.
 
 ```json
 {
@@ -137,13 +143,19 @@ Omit `evaluation` to run visits and independent reviews alone. In version 2, set
 - Each visit counts at most once per indicator. The report links frames where the label was available, where the action occurred and where duplicate labels made attribution ambiguous. An available label gives no evidence that the person noticed it. Missing labels can reflect observation limits. The report separates missing labels, no observed action, ambiguity, incomplete visits and unstarted visits. An observed action survives a later interruption.
 - `interpret` defaults to `false`. Local action checks use no extra provider calls. Enable interpretation to request one additional reading per normally ended visit within the existing time and attempt limits. The `value_evaluator` role defaults to `judge`. It receives the question, entry category, visit mode, action checks, trace, output language and stop reason for one person. It receives no profile, other visits or observer conclusions. Supporting and contrary citations must refer to disjoint sets of supplied frames. Explain mixed evidence in the limitation. Check the limitations and alternative explanations. Insufficient budget or a rejected reading leaves the action checks available in a partial report.
 
+### Reading action evidence
+
+The console uses a one-based frame number for each observation. Each entry in `assessment.json` under `visitors[].signals[]` contains the indicator, a status, `frames` for matches, `available_frames` for label opportunities and `ambiguous_frames` for matches with duplicate labels. Blank intent labels have no named opportunity count. Check the corresponding screenshot in `visits.html`. It shows the screen before the decision.
+
+For an editing study, `visitors[].edits[]` includes operations, outcomes, length summaries and any blocked effect. Check `state.json` for field fingerprints and `page_text_changes`. A completed study can contain an interrupted visit. Earlier matching evidence survives an interruption. An indicator total does not establish the order of actions. Compare the frame numbers within a single visit for sequence questions.
+
 ## Artifacts and comparison
 
 The default output is `artifacts/runs-visits/<id>/`. A unique folder contains the frozen `study.json`, `state.json`, numbered screenshots, usage accounting and a standalone `visits.html`. The console shares the existing job slot, stop button behavior and watchdog with scans. Profile and study fingerprints are recorded. A local document is fingerprinted separately. Live targets may change. The report embeds screenshots and profile details, so keep it private. Editing a saved configuration invalidates its binding.
 
 Completed assessments also produce `assessment.json`. Download it from the visit record or `/visits/<id>/assessment`. It includes the research question, visitor instruction digest, counts by visit type, per-visit signals, intercepted choices and any optional readings. It omits the URL, profiles and screenshots. Questions and readings can still be sensitive. The digests help detect accidental edits during report generation. They are local consistency checks.
 
-The operator selects the first screen. A preset fragment or URL route cannot demonstrate that visitors found that screen on their own. From any visit record choose another study to compare outcomes by name. Paired indicator changes require matching start settings, criteria and profiles. A changed profile is labeled explicitly. Reported satisfaction is distinct from a budget stop, unavailable control, provider failure or intention to leave the target. Visitors with insufficient remaining budget can stay pending. Do not treat a single model run as causal evidence. Repeat with controlled changes and inspect the frames.
+The operator selects the first screen. A preset fragment or URL route cannot demonstrate that visitors found that screen on their own. From any visit record choose another study to compare outcomes by name. The paired indicator view checks visitor name and profile digest, actor instruction digest, entry category and fragment, target for URLs and equal evaluation criteria. Two local documents may have different paths. Check the document digests, budgets, model settings and other experimental conditions separately. A changed profile is labeled explicitly. Reported satisfaction is distinct from a budget stop, unavailable control, provider failure or intention to leave the target. Visitors with insufficient remaining budget can stay pending. Do not treat a single model run as causal evidence. Repeat with controlled changes and inspect the frames.
 
 ## Engineering checks
 

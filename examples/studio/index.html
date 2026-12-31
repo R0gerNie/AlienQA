@@ -1,0 +1,103 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>Saturday Studio · Sketchbook walk</title>
+<style>
+  :root {color-scheme:light; --ink:#1c392e; --paper:#fbf9f2; --line:#cdd2c5; --clay:#9f421f}
+  * {box-sizing:border-box}
+  body {margin:0; color:var(--ink); background:var(--paper); font:17px/1.5 system-ui,sans-serif}
+  [hidden] {display:none}
+  main {margin:auto; width:min(100% - 36px,1020px); padding:32px 0}
+  header, footer {display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:12px}
+  header {border-bottom:1px solid var(--ink); padding-bottom:18px}
+  header strong {font:700 25px/1.2 Georgia,serif; letter-spacing:-.6px}
+  header strong::before {content:""; display:inline-block; width:21px; height:21px; border-radius:50%;
+    background:repeating-linear-gradient(120deg,var(--clay) 0 3px,transparent 3px 5px); margin-right:10px}
+  .eyebrow {font-size:.78rem; letter-spacing:.12em; text-transform:uppercase; font-weight:700; color:var(--clay)}
+  article {display:grid; grid-template-columns:1.14fr 1fr; align-items:start; gap:6%; margin:54px 0}
+  h1 {font:normal clamp(3rem,6.6vw,5.2rem)/.98 Georgia,serif; letter-spacing:-.04em; margin:15px 0 26px}
+  p {margin:12px 0 18px}
+  .when {font-weight:650}
+  .facts {border-left:3px solid var(--clay); padding-left:15px; margin-top:22px}
+  .note {background:#eef0e5; border:1px solid var(--line); border-radius:14px; padding:25px}
+  label {font:normal 32px/1.1 Georgia,serif}
+  .help,footer,#status {font-size:.9rem; color:#415846}
+  textarea {width:100%; display:block; min-height:155px; resize:vertical; border:1px solid #819384;
+    border-radius:6px; font:inherit; padding:14px; color:var(--ink); background:#fffef9}
+  .tools {display:flex; flex-wrap:wrap; gap:10px; margin-top:16px}
+  a,button {display:inline-block; padding:10px 14px; font:600 .94rem/1.45 system-ui,sans-serif;
+    background:transparent; color:var(--ink); border:1px solid var(--ink); border-radius:6px;
+    cursor:pointer; text-decoration:none}
+  a {background:var(--ink); color:white}
+  a:hover,button:hover:not(:disabled) {background:var(--clay); border-color:var(--clay); color:white}
+  :focus-visible {outline:3px solid var(--clay); outline-offset:3px}
+  button:disabled {opacity:.65; cursor:default}
+  #status {margin:12px 0 0; min-height:1.5em}
+  footer {border-top:1px solid var(--line); padding-top:16px}
+  @media(max-width:760px) {
+    article {grid-template-columns:1fr; margin:30px 0; gap:26px}
+    .note {padding:17px}
+    .tools>* {flex:auto; text-align:center}
+  }
+</style>
+</head>
+<body>
+<main>
+  <header><strong>Saturday Studio</strong><span class="eyebrow">Field sessions · 04</span></header>
+  <article>
+    <section>
+      <div class="eyebrow">Free · Open to beginners</div>
+      <h1>Sketchbook<br>walk</h1>
+      <p class="when">Saturday, 2–3:30 pm · Willow Park</p>
+      <p>Spend a slow afternoon drawing trees and rooftops. We’ll take a short walk, stop at two viewpoints and finish with tea.</p>
+      <button type="button" id="details" aria-expanded="false" aria-controls="facts">View details</button>
+      <div class="facts" id="facts" hidden>
+        <p>Meet at the east gate, by the blue bench. The paved route has no steps. If it rains, we’ll sketch inside the garden pavilion.</p>
+        <p>We supply paper and pencils. Bring water and a light jacket. No booking required.</p>
+      </div>
+    </section>
+    <section class="note">
+      <label for="note">My note</label>
+      <p id="hint" class="help">Keep the details you need. Changes last until you close or reload this page.</p>
+      <textarea id="note" rows="5" maxlength="420" autocomplete="off" aria-describedby="hint">Sketchbook walk
+Saturday, 2–3:30 pm
+Willow Park</textarea>
+      <div class="tools">
+        <button type="button" id="pack">Add packing list</button>
+        <a id="download" download="sketchbook-walk.txt">Download note</a>
+      </div>
+      <p id="status" role="status"></p>
+    </section>
+  </article>
+  <footer><span>Saturday Studio · Fictional event</span><span>This page works offline.</span></footer>
+</main>
+<script>
+  const byId = id => document.getElementById(id);
+  const note = byId('note'), pack = byId('pack'), link = byId('download');
+  const list = 'Bring water and a light jacket. Paper and pencils provided.';
+  function refresh() {
+    const gap = note.value ? '\n\n' : '';
+    pack.disabled = note.value.includes(list) || note.value.length + gap.length + list.length > note.maxLength;
+    if (note.value.trim()) link.href = 'data:text/plain;charset=utf-8,' + encodeURIComponent(note.value);
+    else link.removeAttribute('href');
+    link.hidden = !note.value.trim();
+    byId('status').textContent = note.value.trim() ? '' : 'Write something to download a note.';
+  }
+  byId('details').addEventListener('click', event => {
+    byId('facts').hidden = !byId('facts').hidden;
+    event.currentTarget.setAttribute('aria-expanded', String(!byId('facts').hidden));
+    event.currentTarget.textContent = byId('facts').hidden ? 'View details' : 'Hide details';
+  });
+  pack.addEventListener('click', () => {
+    note.value += (note.value ? '\n\n' : '') + list;
+    refresh();
+    byId('status').textContent = 'Packing list added.';
+  });
+  note.addEventListener('input', refresh);
+  refresh();
+</script>
+</body>
+</html>

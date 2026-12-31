@@ -1,79 +1,91 @@
 # AlienQA
 
-[中文](README.md) | [English](README.en.md)
+[中文](README.md) · [English](README.en.md) · [User guide](docs/user-guide.md) · [Research methods](docs/research-methodology.md) · [Changelog](CHANGELOG.md)
 
 **Find the parts of your product that only insiders find obvious.**
 
-AlienQA simulates an external user who understands the relevant industry but is using your product for the first time. It explores pages in a browser, forms expectations before acting, and saves gaps between expectations and observed behavior as findings with screenshots and replay evidence.
+AlienQA is an open-source browser testing tool that runs on your computer. Check how a web app responds to actions, or let simulated visitors with different backgrounds explore independently. See what they understood, where they hesitated and which steps they chose for themselves.
 
-It is an experimental local tool for independent developers working on QA, UX and product experience. It scans running web applications and produces HTML reports that you can read offline.
+A workshop page might download a perfectly good itinerary while leaving people unsure where to meet. A scan can check how the download control behaves. A simulated visit can show how someone looks for the meeting point, changes a note and tries to keep it. Both reports link observations to screenshots.
 
-## Simulated visits
+## Choose a question
 
-Open **Simulated visits** (`/visits`) in the console. Edit a visitor's background, prior knowledge and optional intent, then run one or more fresh visits. Export the profiles as JSON, inspect offline reports or compare visits across versions. Use synthetic data only. Runs send screenshots and observations to the selected model and may incur charges. `python -m alienqa.visits study.json` validates inputs without model calls. See [configuration and limits](docs/engineering/simulated-visits.md).
-
-Enable **Let visitors edit plain text fields** for an authorized local synthetic HTML file. Visitors may append, replace, clear or leave a field unchanged. Reports separate verified edits, page rewrites and blocked effects. Each run needs a fresh confirmation.
-
-Start with a general first visit or specify context, a task or a declared return. Review actions and visitor statements with links to screenshots. Optional **Business value assessment** checks predefined actions after all visits. Visitors and blind observers receive no research criteria. Extra model interpretation is off by default. Simulated actions cannot establish real demand.
-
-## What it looks for
-
-- A save operation gives no feedback, leaving users unsure whether it succeeded.
-- A control appears editable but does not change the page state.
-- Information shown in one step contradicts the next step.
-- JavaScript exceptions, HTTP 5xx responses and other technical signals.
-- Behavior that follows the internal design but still confuses an external user.
-
-These are examples of findings AlienQA tries to detect. Results depend on the exploration path and models. A behavior can deserve a place in the analysis report even if the team considers it intentional.
-
-## How expectations work
-
-An external user brings common conventions and industry knowledge, without knowing the team's internal answers. AlienQA forms expectations from information visible before the action and then observes the result. Source code and internal instructions help locate the target or investigate a finding afterward; they do not teach the expectation model the intended answer in advance.
-
-The default configuration takes the union of two expectation samples: **a requirement proposed once is worth checking.** Duplicate requirements are merged with their sources preserved, and disagreements remain visible. All findings enter the analysis report, where you can decide whether to accept them. Engineering work prioritizes exploration, processing and evidence preservation; a limited action or time budget cannot guarantee that every problem is found.
-
-## Using a coding assistant
-
-AlienQA is built for use by LLM assistants. You can give this repository to an assistant with terminal and browser access and ask it to read the documentation, install AlienQA, configure model roles, run a scan and interpret the report. Provide the target URL, the features to explore and your call budget.
-
-For example:
-
-> Read this repository's README, install and run AlienQA, and use English for the interface and report. Use the model access I provide to test this application URL: … Focus on: … Call budget: … When finished, open the analysis report and explain the expectation gaps, explored scope and incomplete work.
-
-The quick start below works for users and coding assistants. Complete account login or provide credentials locally when required.
+| What do you want to learn? | Where to start | Evidence |
+| --- | --- | --- |
+| Do controls work and give the expected feedback? | **Scan** a test URL. Optional source context and static build inputs are available. | `analysis.html` with technical signals, expectation gaps, screenshots and available replay evidence |
+| What do newcomers understand, choose or leave behind? | **Simulated visits** at `/visits` with standalone HTML or an authorized static test URL | `visits.html` with choices, expectations, outcomes, stop reasons and independent reviews |
+| After a redesign, who edits or tries to keep the result? | Enable **Business value assessment** inside Simulated visits. Define a question and indicators before starting. | Counts by visit type, linked frames and `assessment.json`, with a comparison view for two studies |
 
 ## Quick start
 
-You need Python 3.11+, access to suitable language and vision models, and a running web application. From the repository directory on macOS or Linux:
+Use Python 3.11+ and run these commands from a Git checkout on macOS or Linux. Validating the example requires no running web app or model account.
 
 ```bash
 python3 -m venv .venv
 source .venv/bin/activate
 python -m pip install -e . -c requirements-dev.lock
+```
+
+### Try the example without a model call
+
+The [Saturday Studio example](examples/studio/README.md) ships in this repository. Open its [HTML file](examples/studio/index.html) locally to compare a prefilled note, a preset packing list and your own edits. Prepare a copy of the study with the absolute path on your machine, then validate the configuration offline.
+
+```bash
+python examples/studio/prepare.py
+python -m alienqa.visits artifacts/examples/studio.study.json
+```
+
+Look for `"mode": "validation_only"` and `"visitors": 3`. At this point AlienQA has neither opened the page nor observed any behavior.
+
+### Run the browser
+
+```bash
 export PLAYWRIGHT_BROWSERS_PATH="$PWD/.venv/browsers"
 python -m playwright install chromium
 python -m alienqa --language en --ui
 ```
 
-Open `http://127.0.0.1:5000`:
+Open the [local console](http://127.0.0.1:5000) and configure text and vision models in Settings. See [config/config.yaml](config/config.yaml) for default roles. The supplied providers support `DEEPSEEK_API_KEY` and `DASHSCOPE_API_KEY`. Runs send inputs and screenshots to the configured models and may incur charges. Use synthetic data and review the call cap first.
 
-1. Configure text and vision models on the settings page. The supplied configuration uses DeepSeek and Qwen. You can supply their credentials through `DEEPSEEK_API_KEY` and `DASHSCOPE_API_KEY`; see [config/config.yaml](config/config.yaml) for role configuration.
-2. Enter the application URL, for example `http://localhost:3000`.
-3. Select **Playwright Chromium** in the advanced scan inputs, matching the browser installed above. The default Chrome option requires Chrome to be installed separately.
-4. Choose an action and time budget, start the scan, and review the findings and analysis report.
+- **Simulated visits**. [Open the editor](http://127.0.0.1:5000/visits), import `artifacts/examples/studio.study.json`, select Chromium under Run limits and check the target, profiles and limits. The example enables text editing, which needs separate confirmation for this run. Run the current visitor or the whole group.
+- **Scan**. On the home page, enter a running application URL such as `http://localhost:3000`. Select Playwright Chromium and set action and time limits. Scans can fill and submit forms. Use a resettable test environment. Start the development server first for source projects.
 
-The tool fills forms, clicks controls and submits data. For a first run, use a local application or resettable test data. Start the development server for a React, Vue or Next.js application before entering its URL. AlienQA does not install frontend dependencies automatically.
+## What visitors can do
+
+| Capability | What you control or observe |
+| --- | --- |
+| Starting knowledge | Define 1–12 visitors. Choose a general first visit, a personal situation, an assigned task or a declared return. Older profiles can remain unclassified. A purpose is optional. |
+| Independent exploration | Each visitor starts in a fresh browser and can click, scroll, choose options, use preset search terms or leave. Visitors and independent observers receive no research criteria. |
+| Original text | Enable editing separately for trusted local synthetic HTML. Visitors can append, replace, clear or leave text alone. Readback distinguishes retained edits, truncation, rewrites and rejections. |
+| Choice and execution | The browser intercepts recognized attempts to navigate away, copy, download or submit. Reports separate choices, actions, technical interruptions and budget stops. |
+| Version comparisons | Freeze the inputs, pair visitors by name and check for changed profiles or prompts. Each indicator counts once per visit. Additional model interpretation is off by default. |
+
+**How much does one attempt tell you?** Choosing a preset packing list shows use of that option. A visitor’s own text must pass readback checks to count as `edited`. Selecting the download link records `transfer_intent`. Use that sequence to plan a study with real people. Simulated behavior cannot establish actual downloads, purchases or demand. See [research methods](docs/research-methodology.md).
+
+## Reading and exporting results
+
+**Simulated visits**. Start with the stop reason in `visits.html`. Follow the frame links to see what was visible and what happened. An assessment can also be exported as `assessment.json`. Screenshots and observations can contain text. Even with an offline page, model inputs travel to the configured provider.
+
+### How scan expectations work
+
+An external user brings expectations from previous experiences. AlienQA captures those expectations before an action and compares them with what happens afterward. A behavior the team considers intentional may still surprise a newcomer.
+
+Look for JavaScript exceptions, HTTP 5xx responses, missing feedback and contradictions between steps. By default, scans combine two samples of pre-action expectations and keep sources and disagreements. Source materials may help locate an area or investigate a finding afterward. The expectation model does not receive the team's intended answer. Zero findings means this run produced none.
+
+In `analysis.html`, findings start out accepted. You can reject findings, add notes, export decisions and generate a report with only the currently accepted items. Offline choices stay in the current browser and do not update `review.json`. Use the local console or `--review-run` to save decisions to the scan record. By-design findings remain in the analysis report. The optional `confirmed` report mode filters by decisions saved to the scan record.
+
+## More ways to use AlienQA
 
 ### English and Chinese
 
-AlienQA supports English and Chinese for the console, CLI messages, model output, review screens and reports. Chinese remains the default. Set the language explicitly:
+AlienQA supports English and Chinese for the console, CLI messages, model output, review screens and reports. Chinese remains the default. Use the language flag to select English.
 
 ```bash
 python -m alienqa --language en --help
 python -m alienqa --language en --ui
 ```
 
-You can also set `language` in your model YAML:
+You can also set `language` in your model YAML.
 
 ```yaml
 llm:
@@ -81,29 +93,29 @@ llm:
   # Keep your provider and role configuration here.
 ```
 
-Or use an environment variable:
+The environment variable applies when the flag and YAML setting are absent.
 
 ```bash
 export ALIENQA_LANGUAGE=en
 ```
 
-CLI selection follows this order: `--language`, configuration file, `ALIENQA_LANGUAGE`, then Chinese. Scans use the current console language. The English / 中文 navigation switch changes the language for subsequent scans, and each run records the language used. Application text, source quotations, user notes and historical model output keep their original wording.
+The `--language` flag overrides configuration, then `ALIENQA_LANGUAGE`. Chinese is the fallback. Scans use the current console language. The English / 中文 navigation switch changes the language for subsequent scans, and each run records the language used. Application text, source quotations, user notes and historical model output keep their original wording.
 
 ### Use an existing Codex login
 
-AlienQA can reuse an existing ChatGPT login in the official local Codex CLI. Install the CLI and complete `codex login`, then launch:
+AlienQA can reuse an existing ChatGPT login in the official local Codex CLI. After completing `codex login` locally, launch the console with the supplied configuration.
 
 ```bash
 python -m alienqa --config config/codex.yaml --language en --ui
 ```
 
-The example configuration supplies separate prompts and image inputs for the model roles. Use models available to your account. Calls consume that account's allowance, and monetary cost may be unavailable. See the [Codex login provider notes](docs/engineering/codex-login-provider.md) for implementation details and limitations; these engineering notes are currently in Chinese.
+The example configuration supplies separate prompts and image inputs for the model roles. Use models available to your account. Calls consume that account's allowance, and monetary cost may be unavailable. See the [Codex login provider notes](docs/engineering/codex-login-provider.md) for implementation details and limitations. These engineering notes are in Chinese.
 
 ### Command-line scans
 
 Supply model credentials through environment variables. Add `--config PATH` to use another role configuration. Settings saved by the console do not automatically become the CLI configuration.
 
-Scan a running application and generate an analysis report:
+The following command scans a running application and makes model calls.
 
 ```bash
 python -m alienqa --language en --url http://localhost:3000 --browser chromium --max-actions 10 --artifacts-dir artifacts/my-run
@@ -111,53 +123,40 @@ python -m alienqa --language en --url http://localhost:3000 --browser chromium -
 
 The report is saved to `artifacts/my-run/analysis.html`. Use a new directory for each scan. You can read the report immediately, before reviewing any findings.
 
-For an application that requires authentication, log in manually and save a session first:
+For an authenticated scan, log in manually and keep the saved test session private.
 
 ```bash
 python -m alienqa --language en --login https://example.com --session-out config/session.json
 python -m alienqa --language en --url https://example.com --browser chromium --storage-state config/session.json --artifacts-dir artifacts/private-run
 ```
 
-Reopen existing results to save decisions and notes without scanning again:
+Reopen existing results to save decisions and notes without scanning again.
 
 ```bash
 python -m alienqa --language en --review-run artifacts/my-run
 ```
 
-Source-assisted scans use `--project-root` together with the actual application URL. Use `--app` for the selected application in a repository containing multiple apps. `--unit` and `--instructions` help locate the area to explore:
+Source-assisted scans use `--project-root` together with the actual application URL. Use `--app` for the selected application in a repository containing multiple apps. `--unit` and `--instructions` help locate the area to explore.
 
 ```bash
 python -m alienqa --language en --project-root /path/to/app --url http://localhost:3000 --browser chromium --unit "Account settings" --artifacts-dir artifacts/source-run
 ```
 
-If needed, add `--start-command "npm run dev"`; AlienQA waits for the URL and stops the process on exit. `--serve DIRECTORY` supports local static pages with `--entry`, `--base-path` and optional `--spa-fallback`. `--replay artifacts/my-run/replay/ID.json` replays a saved package. See `python -m alienqa --language en --help` for all parameters and the [developer guide](docs/engineering/developer-guide.md) for source and replay details.
+If needed, add `--start-command "npm run dev"`. AlienQA waits for the URL and stops the process on exit. `--serve DIRECTORY` supports local static pages with `--entry`, `--base-path` and optional `--spa-fallback`. `--replay artifacts/my-run/replay/ID.json` replays a saved package. See `python -m alienqa --language en --help` for all parameters and the [developer guide](docs/engineering/developer-guide.md) for source and replay details.
 
-## Reading and exporting results
+Scan CLI exit codes are `0` for completion, `2` for an incomplete scan or argument error, `1` for a runtime error and `130` for interruption. Saved progress is retained when interrupted.
 
-The analysis report includes technical failures, expectation gaps proposed by models, and explanations of stopped, failed or inconclusive work. Actions, screenshots and expectation sources help explain why an external user might find a behavior surprising. Zero findings means this exploration produced no findings.
+### Using a coding assistant
 
-In the offline HTML report, each finding is accepted by default. You can reject a finding and add a note. **Save this finding** or **Save all choices** stores your choices in the current browser. **Export decisions and notes** downloads JSON. **Generate final report** downloads HTML containing only the currently accepted findings and their notes. Exports use the current selections immediately, without a model call or a prior save.
+> Read the AlienQA user guide and validate the studio study offline. Explain what visitors can see, what will be measured, the model call cap and possible external effects. Wait for authorization before running. Report performed actions, visitor statements and unconfirmed outcomes separately.
 
-The original analysis report retains every finding. Offline selections do not write back to `review.json` in the scan directory. Browser-local choices may not follow the HTML file when you copy it or open it in another browser.
+## Scope and documentation
 
-In the local console or the page opened with `--review-run`, you can confirm, reject, mark a finding as by design, or skip it, and add notes. These decisions are saved to the run. **By-design findings remain in the analysis report.** If you explicitly select the `confirmed` report mode, the report is filtered by confirmed decisions saved in that run. The default report mode is `analysis`.
+AlienQA is experimental. It primarily interacts with the main document. Complex iframes, Shadow DOM and long workflows may be missed. Use only authorized, resettable static environments for URL visits. Even a same-origin GET may change server state. Time and call limits do not impose a monetary cap.
 
-The run directory contains raw signals, screenshots, model usage records and replay packages. Screenshots are embedded in the report, so the HTML remains readable offline. Sessions and replay packages can contain authentication state; keep them locally. Reports can contain business data. Usage records distinguish known usage from unknown cost. Action and time budgets do not impose a hard monetary spending limit.
-
-CLI exit codes are `0` for a completed scan or successful utility operation, `2` for an incomplete scan or argument error, `1` for a runtime error, and `130` for interruption. Saved scan progress is retained when interrupted.
-
-## Current scope
-
-AlienQA focuses on accessible web pages and DOM interaction in the main page. It supports URL input, saved sessions, some source assistance and static build outputs. Fixed mechanism fixtures cover React/Vite, Vue/Vite and Next.js; this does not establish coverage of every framework version or business workflow.
-
-Complex iframes, Shadow DOM and long business workflows have limitations. The sampling-union contract has engineering regression coverage. Six bounded real-model scans of TodoMVC, IT-Tools and Memos exposed gaps in menu interaction, input selection and observation. See [open-source application testing](docs/engineering/open-source-applications.md) and [compatibility and release status](docs/engineering/compatibility-and-release.md) for the recorded methods and evidence.
-
-## Documentation and license
-
-This README covers the public English workflow. Historical engineering documents and experimental results retain their original language.
-
-- [Developer guide](docs/engineering/developer-guide.md): architecture, testing, configuration and engineering documentation.
-- [Project status](docs/engineering/project-status-2026-10-02.md): completed work, evidence boundaries and next priorities.
-- [MVP engineering plans](docs/engineering/mvp-planbooks/README.md): feature plans and technical subplans.
+- [User guide](docs/user-guide.md) and [research methods](docs/research-methodology.md) cover first runs, comparisons and interpretation.
+- [Simulated visits reference](docs/engineering/simulated-visits.md) covers JSON inputs, role boundaries, events and execution limits.
+- [Developer guide](docs/engineering/developer-guide.md), [application testing](docs/engineering/open-source-applications.md) and [compatibility and release status](docs/engineering/compatibility-and-release.md) document implementation and test scope. These engineering notes are in Chinese.
+- [Early project analysis](docs/engineering/project-status-2026-10-02.md) and [MVP engineering plans](docs/engineering/mvp-planbooks/README.md) preserve design history.
 
 AlienQA uses the [MIT License](LICENSE). Third-party dependencies and example projects retain their own licenses.

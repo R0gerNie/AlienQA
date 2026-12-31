@@ -1,18 +1,34 @@
 # AlienQA 开发指南
 
-最新交互修复及验证见[弹层探索、目标身份、输入分支与焦点观察](popup-exploration-fix.md)。
+[使用指南](../user-guide.zh-CN.md) · [研究方法](../research-methodology.zh-CN.md) · [模拟访问技术说明](simulated-visits.md) · [更新记录](../../CHANGELOG.md)
+
+常规扫描的弹层、目标身份及焦点验证见[交互修复记录](popup-exploration-fix.md)。
 
 本文是工程入口。面向使用者的介绍见[根 README](../../README.md)，重写前的完整 README 已收至[历史归档](archive/2026-10-02-readme-before-user-guide.md)。归档中的旧合并、人审验收与发布口径不能覆盖当前契约。
 
 ## 产品与工程边界
 
-目标用户是独立开发者。AlienQA 模拟具备通用和行业知识、首次使用产品的外部用户，优先发现内部默认假设与外部认知之间的落差。岗位配置器、团队工作流和企业级管理后置。
+AlienQA 面向独立开发者，提供常规扫描和用户模拟两条工作流。常规扫描检查功能、技术信号和外部预期。用户模拟允许设置不同背景，独立记录访客的选择与结果，并在访问结束后按实验配置核对行为。两条路径共用本机控制台的任务槽和模型计量体系，各自保存运行记录。
+
+## 用户模拟的工程入口
+
+| 职责 | 入口 |
+| --- | --- |
+| 配置校验与命令行 | `alienqa/visits/spec.py`、`alienqa/visits/__main__.py` |
+| 编辑器、同意确认与任务管理 | `alienqa/ui/visits.py`、`alienqa/ui/templates/visits.html` |
+| 访客决策、独立复盘与整组结束后的评估 | `alienqa/visits/engine.py` |
+| 可见控件、动作拦截与文本编辑读回 | `alienqa/visits/browser.py`、`alienqa/visits/editing.py` |
+| 角色信息隔离、证据绑定、指标与报告 | `alienqa/visits/analysis.py`、`alienqa/visits/report.py` |
+
+修改上述逻辑时，按[访问契约与离线检查](simulated-visits.md#engineering-checks)核对既有画像兼容性、各角色可见信息、实际执行结果和计量。访客使用的新浏览器不载入常规扫描的登录态。模拟访问的 `state.json`、`visits.html` 和可选 `assessment.json` 都在独立运行目录内。
+
+## 常规扫描的认知契约
 
 当前认知契约为 `general-user-v4 / sampling-merge-v3 / judgment-v3`：采样取并集，一次提出即保留；关系不明或互斥不排除候选；等价去重保留成员与来源。独立人审、误报率和接受率不作为验收或发布门槛。用户采信决定是可选的报告选择。
 
 工程检查的是输入输出结构、记录身份、实际观测和候选传递是否完整。它不能以“团队认为合理”否决模型预期。当前完整定义见[N03 生成契约](n03-generation-contract.md)与[MVP 共享契约](mvp-planbooks/README.md)。
 
-## 代码入口与运行顺序
+## 常规扫描的代码入口与运行顺序
 
 | 职责 | 入口 |
 |---|---|
