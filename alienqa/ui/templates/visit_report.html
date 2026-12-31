@@ -31,6 +31,9 @@ small{color:#526779}summary{cursor:pointer;color:#164d83}h1,h2,h3{margin:0 0 10p
 {% macro route(p) %}
 <p><b>{{p.stop}}</b> · {{p.attempts}} {{t('次调用','attempts')}}</p>
 {% for f in p.frames if f.decision %}{{ f.selected or f.decision.action }} <small>({{f.result}})</small>{% if not loop.last %} → {% endif %}{% endfor %}
+{% for item in p.interceptions %}
+<p class="tag"><b>{{t('执行器已拦截','Intercepted')}}</b> · {{events[item.event]}} · {{item.target or item.choice}} {{refs(p,[item.frame])}}</p>
+{% endfor %}
 {% if p.frames and p.frames[-1].decision %}
 {% set end=p.frames[-1].decision %}
 {% if p.stop=='finish' %}<p>{{t('访客自述的退出原因','Reported exit')}} · {{end.exit}}</p>{% endif %}
@@ -47,7 +50,8 @@ small{color:#526779}summary{cursor:pointer;color:#164d83}h1,h2,h3{margin:0 0 10p
 {% set entries={'fragment':t('指定页面片段','Preset fragment'),'url_route':t('指定路径或查询参数','Preset path or query'),'document':t('本地文档','Local document'),'url_root':t('网站根地址','Site root')} %}
 <p>{{t('起点','Starting point')}} · {{entries[entry]}} · {{t('首屏由实验者指定，到达这里不计为自主发现。','The operator chose the first screen. Starting here does not establish discovery.')}}</p>
 {% if not state.document_hash %}<small>{{t('独立浏览器无法重置服务端数据。','A fresh browser cannot reset server state.')}}</small>{% endif %}
-<p class="guide">{{t('仅为模拟。操作记录与访客自述分开列出。意向不证明执行，技术停止与主动离开分别记录。','Simulation only. Actions and visitor accounts are shown separately. Intent does not prove execution. Technical stops are distinct from voluntary exits.')}}</p>
+{% if state.actor_prompt_hash %}<small>{{t('访客指令摘要','Visitor instruction digest')}} · {{state.actor_prompt_hash[:12]}}</small>{% endif %}
+<p class="guide">{{t('模拟中，访客先选择，执行器再检查权限。被拦截的选择只表明访客选了这个控件。自述、已执行的操作、主动离开和技术停止分别核对。','The visitor chooses before the browser checks permissions. An interception records a choice only. Review statements, actions, voluntary exits and technical stops separately.')}}</p>
 {% if spec.evaluation %}
 <section class="box" id="assessment">
 <h2>{{t('业务价值评估','Business value assessment')}}</h2>
@@ -71,12 +75,13 @@ small{color:#526779}summary{cursor:pointer;color:#164d83}h1,h2,h3{margin:0 0 10p
 <section class="box"><h2>{{t('访问对照','Comparison')}}</h2>
 <p>{{t('左侧','Left')}} · {{baseline.created}} / {{baseline.model}} · {{baseline.study_hash[:12]}}<br>{{t('右侧','Right')}} · {{state.created}} / {{state.model}} · {{state.study_hash[:12]}}</p>
 <small>{{t('按同名访客配对。配置、页面、预算与随机性均可能影响结果。','Paired by visitor name. Inputs, pages, budgets and randomness can affect outcomes.')}}</small>
+{% if not same_actor %}<p class="guide">{{t('访客指令不同或旧版缺少指令摘要。行为差异可能来自实验条件。','Visitor instructions differ or a digest is missing. The study setup may affect behavior.')}}</p>{% endif %}
 {% if not same_entry %}<p class="guide">{{t('访问起点不同，请分别解读两组行为。','Different starting points. Interpret the visits separately.')}}</p>{% endif %}
 {% if not same_criteria %}<p class="guide">{{t('研究问题或指标不同，两侧数值不可直接比较。','Different research criteria. Do not compare the counts directly.')}}</p>{% endif %}
 {% for p in state.visitors %}
 {% set old=baseline.visitors|selectattr('name','equalto',p.name)|first %}
 <h3>{{p.name}} · {{ t('新角色','New visitor') if not old else t('角色相同','Same profile') if p.profile_hash==old.profile_hash else t('角色已修改','Profile changed') }}</h3>
-{% if same_entry and same_criteria and assessment and old and old.signals and p.profile_hash == old.profile_hash and baseline.assessment_hash %}
+{% if same_actor and same_entry and same_criteria and assessment and old and old.signals and p.profile_hash == old.profile_hash and baseline.assessment_hash %}
 {% for sig in p.signals %}<p>{{label(sig)}} · {{statuses[old.signals[loop.index0].status]}} → {{statuses[sig.status]}}</p>{% endfor %}
 {% endif %}
 <div class="row"><div>{{route(old) if old else '—'}}</div><div>{{route(p)}}</div></div>

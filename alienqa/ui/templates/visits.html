@@ -70,6 +70,7 @@ main{max-width:1090px}body{background:#f5f7fa}nav{row-gap:10px}.workspace{--line
   </label>
  </div>
 </div>
+<p class="help">{{t('访客按自己的处境选择下一步。请把实验的执行限制留给浏览器，避免用它们暗示访客应当如何选择。被拦截的外跳、转移和提交会单列为尝试。','Let each visitor choose based on their own situation. Keep browser restrictions out of the profile. Intercepted navigation, transfers and submissions are recorded separately.')}}</p>
 <div class="sheet">
  <aside>
   <div class="flex"><h2>{{t('模拟访客','Visitors')}}</h2><small id="count"></small></div>
@@ -103,7 +104,7 @@ main{max-width:1090px}body{background:#f5f7fa}nav{row-gap:10px}.workspace{--line
    {{field('intent','初始目的（可留空）','Initial purpose (optional)',True,True,t('不指定操作步骤。留空观察自由探索。','Leave blank for open exploration. Avoid prescribing steps.'))}}
    {{field('preferences','偏好与顾虑','Preferences and concerns',True)}}
    {{field('trust','什么会令其信服','What earns their trust',True)}}
-   {{field('readiness','采取下一步的意愿','Readiness to act',True)}}
+   {{field('readiness','个人决策条件（可留空）','Personal decision context (optional)',True,False,t('仅填写本人处境。执行限制由浏览器处理。','Use personal circumstances only. The browser handles execution limits.'))}}
    {{field('stop_when','耐心与离开条件','Patience and exit criteria',True)}}
    {{field('terms','模拟搜索词（可选，每行一个）','Synthetic search terms (optional, one per line)',True,True)}}
    </div>

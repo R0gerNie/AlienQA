@@ -8,7 +8,7 @@ from ..driver.playwright_driver import PlaywrightDriver
 
 _PREVIEW = "https://preview.invalid/"
 _SELECTOR = ('a[href],button,summary,select,input[type=checkbox],input[type=radio],'
-             'input[type=search],[role=button],[role=tab],[role=checkbox],[role=radio],'
+             'input[type=search],input[type=submit],input[type=image],[role=button],[role=tab],[role=checkbox],[role=radio],'
              '[role=switch],[role=option],[role=searchbox]')
 # The executor retains opaque DOM positions and destinations. Only the visible
 # labels, states and per-frame numbers below cross the model boundary.
@@ -79,7 +79,8 @@ _DISCOVER = r"""els => {
    const compact = s => (s||'').replace(/\s+/g,' ').trim().slice(0,180);
    // A sighted first-time visitor has no access to invisible descriptions or
    // tooltips that have not been displayed. Retain operable unnamed icons.
-   const own=tag==='input'||tag==='select'?'':labelName(el);
+   const own=tag==='input' && el.type==='submit' ? el.value :
+      tag==='input'||tag==='select'?'':labelName(el);
    const wrapper=el.labels && Array.from(el.labels).find(l=>inside(l)&&!excluded(l)&&visible(l));
    const label=compact(candidate.name || own || (wrapper && labelName(wrapper)) ||
       (el.matches(':placeholder-shown')?el.placeholder:''));
@@ -112,14 +113,24 @@ _DISCOVER = r"""els => {
 }"""
 _GUARDS = r"""() => {
  let event = '';
- const note = kind => { event = kind; };
+ const note = kind => { if(!event) event = kind; };
+ // A page can open a window or print on its own before a visitor acts.
+ Object.defineProperty(window, '__alienVisitBegin', {value:()=>{event=''}});
  Object.defineProperty(window, '__alienVisitEffect', {get:()=>event});
  window.open = () => {note('external_intent'); return null;};
  window.print = () => note('transfer_intent');
  const block = (e,kind) => {e.preventDefault(); e.stopImmediatePropagation(); note(kind)};
  addEventListener('submit',e=>block(e,'submit_intent'),true);
  HTMLFormElement.prototype.submit = () => note('submit_intent');
- addEventListener('copy',e=>block(e,'transfer_intent'),true);
+ for(const kind of ['copy','cut']) addEventListener(kind,e=>block(e,'transfer_intent'),true);
+ const exec = Document.prototype.execCommand;
+ if(exec) Document.prototype.execCommand=function(command,...args){
+   if(['copy','cut'].includes(String(command).toLowerCase())){
+     note('transfer_intent');
+     return false;
+   }
+   return exec.call(this,command,...args);
+ };
  addEventListener('click',e=>{
    const a=e.target.closest?.('a[href]');
    if(!a) return;
@@ -236,6 +247,9 @@ class VisitBrowser(PlaywrightDriver):
         if self._scan() != frame:
             return "stale_target"
         page = self._page
+        # Never attribute an unsolicited, earlier event to the next selection.
+        page.evaluate("window.__alienVisitBegin()")
+        self.effect = ""
         action = decision["action"]
         pending, self.pending = self.pending, None
         if action in ("up", "down"):

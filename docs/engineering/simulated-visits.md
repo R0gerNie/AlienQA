@@ -88,6 +88,24 @@ The first command validates structure offline and reports the study cap, assessm
 - The independent observer uses `behavior` if configured, otherwise `judge`. It receives only one trace, the output language and the stop reason. The trace separates actions and outcomes from visitor statements, including pre-action expectations. It compares adjacent frames and lists up to four added names, four missing names and four state changes for unambiguous names and roles. Scrolling, animation and unrelated updates can change the view. A change alone cannot establish what caused it or who saw it. It excludes the starting profile, mode, research criteria, other people and screenshots. A visitor may mention personal details in a statement. Treat those details as self-reports. The regular review may identify changes in understanding, ability, motivation, interest, trust or decisions. Each change needs at least two chronological frame references of the stated evidence type. Empty readings are valid. Inspect the linked screenshots to check meaning.
 - Screenshots and profile information are supplied to the configured model provider even when the browser is offline. Only use synthetic test data and keep the local console private. Confirm that the configured provider and its fallbacks are appropriate. Calls include failed attempts, fallback requests and reviews. The smaller of the study cap and configured model cap applies to the entire group. Limits are not monetary guarantees. An interrupted provider request may still be billed.
 
+## Choice and execution
+
+The visitor describes what they would do next. The browser owns the execution policy. Give the visitor real personal circumstances when appropriate, keeping laboratory permissions outside the profile. A limit on what software can execute is a poor substitute for a personal preference. For example, being unable to sign a contract does not establish whether a person would request information.
+
+The engine stores the decision and expectation before calling the browser. The observer receives separate fields for the visitor's `choice`, its `execution` status, the performed `action` (if any) and the detailed `outcome`. Only a visible, valid selection can support an intercepted event. A possible future step in a statement is insufficient.
+
+| Execution | Evidence |
+| --- | --- |
+| `performed` | A local interaction was recorded. Check subsequent observations for visible results. |
+| `intercepted` | A guard caught an external navigation, transfer or form submission. Review the selected control and expectation. Interception alone establishes neither refusal nor completed delivery. |
+| `voluntary_exit` | The visitor chose to end the visit with actions available. |
+| `limit` | The visit reached its action or time limit. The last constrained response cannot establish a voluntary decision. |
+| `unconfirmed` | A stale control or another interruption left execution unconfirmed. |
+
+The standalone browser blocks network access. For URLs use only disposable, authorized static environments as described above. Native external targets, downloads and submit controls are checked before dispatch. In-page attempts such as a scripted form submission or clipboard write can be detected during a local interaction. Arbitrary scripts can cause effects that the browser cannot classify. An automatic effect observed before a decision is discarded when the next action starts. Use a local, synthetic page to test consequential choices.
+
+New runs bind the visitor instruction digest to the queued study. Comparison reports flag changed prompts or a missing digest when paired with a new run. Previously completed reports remain readable. Recreate any still-queued study after changing the prompt. Keep page, profile, viewport, entry, budget and provider fixed when comparing prompts. Counting opportunities separately from selections helps identify controls that remained outside the viewport.
+
 ## Optional business value assessment
 
 Omit `evaluation` to run visits and independent reviews alone. In version 2, set the research question before starting. Use up to four distinct indicators. Select an indicator or opt in to interpretation. Operator inputs stay outside all visitor and observer prompts. A fresh prompt is used for each request. The run closes the whole group and records an evidence digest before assessment. No interpretation is passed to a later visit.
@@ -95,20 +113,20 @@ Omit `evaluation` to run visits and independent reviews alone. In version 2, set
 - `clicked`, `selected` and `filled` record a click, option selection or synthetic search entry. Supply the exact control label captured in the frame. For a dropdown, use the name of the whole control. The label comes from rendered text. An icon can be unnamed. Hidden descriptions and undisplayed tooltips are excluded.
 - `external_intent`, `transfer_intent` and `submit_intent` record recognized attempts to leave, copy, print, download or submit. An empty label matches any control for that event. A blocked download produces `transfer_intent` alone. A click that displays an offer and a later attempt to keep it are different observations.
 - Each visit counts at most once per indicator. The report links frames where the label was available, where the action occurred and where duplicate labels made attribution ambiguous. An available label gives no evidence that the person noticed it. Missing labels can reflect observation limits. The report separates missing labels, no observed action, ambiguity, incomplete visits and unstarted visits. An observed action survives a later interruption.
-- `interpret` defaults to `false`. Local action checks use no extra provider calls. Enable interpretation to request one additional reading per normally ended visit within the existing time and attempt limits. The `value_evaluator` role defaults to `judge`. It receives the question, entry category, visit mode, action checks, trace, output language and stop reason for one person. It receives no profile, other visits or observer conclusions. Supporting and contrary citations must refer to supplied frames. Check the limitations and alternative explanations. Insufficient budget or a rejected reading leaves the action checks available in a partial report.
+- `interpret` defaults to `false`. Local action checks use no extra provider calls. Enable interpretation to request one additional reading per normally ended visit within the existing time and attempt limits. The `value_evaluator` role defaults to `judge`. It receives the question, entry category, visit mode, action checks, trace, output language and stop reason for one person. It receives no profile, other visits or observer conclusions. Supporting and contrary citations must refer to disjoint sets of supplied frames. Explain mixed evidence in the limitation. Check the limitations and alternative explanations. Insufficient budget or a rejected reading leaves the action checks available in a partial report.
 
 ## Artifacts and comparison
 
 The default output is `artifacts/runs-visits/<id>/`. A unique folder contains the frozen `study.json`, `state.json`, numbered screenshots, usage accounting and a standalone `visits.html`. The console shares the existing job slot, stop button behavior and watchdog with scans. Profile and study fingerprints are recorded. A local document is fingerprinted separately. Live targets may change. The report embeds screenshots and profile details, so keep it private. Editing a saved configuration invalidates its binding.
 
-Completed assessments also produce `assessment.json`. Download it from the visit record or `/visits/<id>/assessment`. It includes the research question, counts by visit type, per-visit signals and any optional readings. It omits the URL, profiles and screenshots. Questions and readings can still be sensitive. The digests help detect accidental edits during report generation. They are local consistency checks.
+Completed assessments also produce `assessment.json`. Download it from the visit record or `/visits/<id>/assessment`. It includes the research question, visitor instruction digest, counts by visit type, per-visit signals, intercepted choices and any optional readings. It omits the URL, profiles and screenshots. Questions and readings can still be sensitive. The digests help detect accidental edits during report generation. They are local consistency checks.
 
 The operator selects the first screen. A preset fragment or URL route cannot demonstrate that visitors found that screen on their own. From any visit record choose another study to compare outcomes by name. Paired indicator changes require matching start settings, criteria and profiles. A changed profile is labeled explicitly. Reported satisfaction is distinct from a budget stop, unavailable control, provider failure or intention to leave the target. Visitors with insufficient remaining budget can stay pending. Do not treat a single model run as causal evidence. Repeat with controlled changes and inspect the frames.
 
 ## Engineering checks
 
 ```sh
-python -m pytest tests/test_simulated_visits*.py tests/test_visit_labels.py tests/test_visit_value*.py
+python -m pytest tests/test_simulated_visits*.py tests/test_visit_labels.py tests/test_visit_value*.py tests/test_visit_choice*.py
 ```
 
 These checks use synthetic pages, a browser and a substitute for provider calls. They exercise profile isolation, model-input boundaries, budget and failure paths, local UI editing, native selects, search, downloads, evidence citations and assessment isolation. Model quality and real-world intent require separate evaluation.

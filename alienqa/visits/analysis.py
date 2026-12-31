@@ -35,11 +35,13 @@ ACTION_RESULTS = {
     "scrolled",
     "filled",
     "options_shown",
+}
+INTERCEPTS = {
     "submit_intent",
     "transfer_intent",
     "external_intent",
 }
-NORMAL_ENDS = {"finish", "external_intent", "transfer_intent", "submit_intent"}
+NORMAL_ENDS = {"finish"} | INTERCEPTS
 DIMENSIONS = ("understanding", "ability", "motivation", "interest", "trust", "decision")
 
 
@@ -114,6 +116,32 @@ def control_changes(previous, current):
     )
 
 
+def execution_status(result):
+    """A chosen action may be withheld or fail. A forced last frame is observation only."""
+    if result in INTERCEPTS:
+        return "intercepted"
+    if result in ACTION_RESULTS:
+        return "performed"
+    if result == "finish":
+        return "voluntary_exit"
+    if result in ("time_budget", "action_limit"):
+        return "limit"
+    return "unconfirmed"
+
+
+def interceptions(person):
+    return [
+        dict(
+            frame=f["number"],
+            event=f["result"],
+            choice=f["decision"]["action"],
+            target=f.get("selected", ""),
+        )
+        for f in person["frames"]
+        if f["result"] in INTERCEPTS and f.get("decision")
+    ]
+
+
 def trace_of(person):
     """Blind reading of one visit. Never include the operator, persona or another review."""
     rows = []
@@ -121,13 +149,16 @@ def trace_of(person):
         if "decision" not in f:
             continue
         d = f["decision"]
-        performed = f["result"] in ACTION_RESULTS
+        status = execution_status(f["result"])
+        selected = status not in {"limit", "voluntary_exit"}
         row = dict(
             frame=f["number"],
             outcome=f["result"],
-            action=d["action"] if performed else None,
-            target=f.get("selected", "") if performed else "",
-            expected=d["expected"] if performed else "",
+            choice=d["action"] if status != "limit" else None,
+            execution=status,
+            action=d["action"] if status == "performed" else None,
+            target=f.get("selected", "") if selected else "",
+            expected=d["expected"] if selected else "",
             self_report=d["observation"],
             learned=d["learned"],
             friction=d["friction"],
@@ -267,9 +298,11 @@ def evidence_hash(state):
         }
         for person in state["visitors"]
     ]
-    return digest(
-        dict(study=state["study_hash"], document=state.get("document_hash"), visitors=visits)
-    )
+    bound = dict(study=state["study_hash"], document=state.get("document_hash"), visitors=visits)
+    # Previously sealed records predate the actor fingerprint.
+    if "actor_prompt_hash" in state:
+        bound["actor_prompt_hash"] = state["actor_prompt_hash"]
+    return digest(bound)
 
 
 def seal(state, evaluation):
@@ -322,6 +355,7 @@ def assessment(state, spec):
                 mode=mode,
                 stop=p["stop"],
                 signals=p["signals"],
+                interceptions=interceptions(p),
                 interpretation=p.get("value"),
                 interpretation_error=p.get("value_error"),
             )
@@ -346,6 +380,7 @@ def assessment(state, spec):
     return dict(
         schema_version=1,
         simulation_only=True,
+        actor_prompt_hash=state.get("actor_prompt_hash"),
         study_hash=state["study_hash"],
         evidence_hash=state["evidence_hash"],
         assessment_hash=state["assessment_hash"],

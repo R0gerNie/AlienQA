@@ -5,7 +5,7 @@ from pathlib import Path
 
 from jinja2 import Environment, PackageLoader, select_autoescape
 
-from .analysis import assessment, entry_kind, verify_evidence
+from .analysis import assessment, entry_kind, interceptions, verify_evidence
 from .spec import digest
 from ..persistence import atomic_write_bytes, atomic_write_json
 
@@ -27,6 +27,7 @@ def render(directory, baseline=None):
     if baseline:
         other, other_spec = load(baseline)
     for person in state["visitors"]:
+        person["interceptions"] = interceptions(person)
         for frame in person["frames"]:
             path = Path(directory) / f'{person["index"]}-{frame["number"]}.png'
             png = path.read_bytes() if path.is_file() else b""
@@ -36,6 +37,7 @@ def render(directory, baseline=None):
     return env.get_template("visit_report.html").render(
         state=state, spec=spec, baseline=other, assessment=result, language=state["language"],
         entry=entry_kind(spec),
+        same_actor=bool(other and other.get("actor_prompt_hash") == state.get("actor_prompt_hash")),
         same_entry=bool(other_spec and entry_kind(other_spec) == entry_kind(spec)
                         and other_spec.get("fragment") == spec.get("fragment")
                         and ((Path(spec["target"]).is_absolute() and Path(other_spec["target"]).is_absolute())
