@@ -11,6 +11,7 @@
 <div class="links">
  <a href="/visits/{{row.id}}/report">{{t('查看报告','View report')}}</a>
  <a href="/visits/{{row.id}}/report?download=1">{{t('下载离线报告','Download offline report')}}</a>
+ <a id="assessment" hidden href="/visits/{{row.id}}/assessment">{{t('导出评估 JSON','Export assessment JSON')}}</a>
  <a href="/visits/{{row.id}}/study">{{t('导出冻结配置','Export snapshot')}}</a>
  <a href="/visits?from={{row.id}}">{{t('复制并编辑','Duplicate and edit')}}</a>
 </div>
@@ -24,6 +25,7 @@
 <script>
 const byId=k=>document.getElementById(k), endpoint='/api/visits/{{row.id}}';
 function update(row){
+ byId('assessment').hidden=!row.assessment_ready;
  byId('summary').textContent=row.status+' · '+row.attempts+' {{t("次调用","calls")}}';
  byId('error').textContent=row.error;
  row.visitors.forEach((p,i)=>{byId('v'+i).textContent=p.views;byId('s'+i).textContent=p.stop});

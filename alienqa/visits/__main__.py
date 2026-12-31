@@ -33,8 +33,15 @@ def main(argv=None):
         app.run(host="127.0.0.1", port=args.port, debug=False)
         return 0
     if not args.run:
-        print(json.dumps(dict(study_hash=digest(spec), visitors=len(spec["personas"]),
-                              max_calls=spec["max_calls"], mode="validation_only")))
+        visitors = len(spec["personas"])
+        evaluation = spec.get("evaluation")
+        interpret = evaluation and evaluation["interpret"]
+        print(json.dumps(dict(
+            study_hash=digest(spec), visitors=visitors, max_calls=spec["max_calls"],
+            mode="validation_only",
+            evaluation="actions_and_model" if interpret else "actions" if evaluation else "off",
+            planned_interpretations=visitors if interpret else 0,
+        )))
         return 0
     if not args.config:
         parser.error("Pass --config with --run")
@@ -46,6 +53,8 @@ def main(argv=None):
         state = execute(directory, config)
         save_report(directory)
         print(state["status"], directory / "visits.html")
+        if (directory / "assessment.json").is_file():
+            print(directory / "assessment.json")
         return 0 if state["status"] == "done" else 1
 
 

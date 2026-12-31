@@ -37,6 +37,15 @@ main{max-width:1090px}body{background:#f5f7fa}nav{row-gap:10px}.workspace{--line
 .workspace .recent{border-top:1px solid var(--line);padding-top:12px;margin-top:12px;overflow-wrap:anywhere}
 .workspace .recent a{text-decoration:none}.workspace #consent{width:18px;height:18px;vertical-align:middle}
 @media(max-width:730px){.workspace .sheet{grid-template-columns:1fr}.workspace .cols{grid-template-columns:1fr}.workspace .four{grid-template-columns:1fr 1fr}.workspace aside{border-right:0;border-bottom:1px solid var(--line)}#people{grid-template-columns:1fr 1fr}.workspace .card,.workspace .edit{padding:14px}main{padding:0 10px}nav{font-size:.89rem;gap:12px}}
+.workspace [hidden]{display:none!important}
+.workspace .scenario{display:contents}
+.workspace .research{border-top:3px solid #247969}
+.workspace .switch{display:flex;text-align:left;white-space:normal;align-items:flex-start;gap:9px;font-weight:550;overflow-wrap:anywhere}
+.workspace .switch input{width:18px;height:18px;margin:2px 0;accent-color:#1364bd;flex-shrink:0}
+.workspace .isolate{padding:10px 12px;border-radius:7px;background:#f0f7f4;color:#245748;font-size:.9rem}
+.workspace .indicator{display:grid;gap:12px;grid-template-columns:minmax(155px,1fr) minmax(200px,2fr) auto;align-items:end;margin:10px 0}
+.workspace .indicator button{min-height:43px}
+@media(max-width:730px){.workspace .indicator{grid-template-columns:minmax(0,1fr);border-bottom:1px solid var(--line);padding-bottom:10px}.workspace .indicator button{justify-self:end}}
 </style>
 <div class="workspace">
 <div class="flex">
@@ -75,8 +84,19 @@ main{max-width:1090px}body{background:#f5f7fa}nav{row-gap:10px}.workspace{--line
    </div>
   </div>
   <div class="cols">
+   <label class="wide">{{t('访问类型','Visit type')}}
+    <select id="visit-mode">
+     <option value="general">{{t('通用首访 · 只有一般背景','General first visit · background only')}}</option>
+     <option value="situated">{{t('情境首访 · 允许个人处境和目的','First visit with context · personal situation and aims')}}</option>
+     <option value="assigned">{{t('指定任务 · 与自主探索分开','Assigned task · reported separately')}}</option>
+     <option value="returning">{{t('自述回访 · 不自动导入记忆','Declared return · no automatic memory')}}</option>
+     <option value="unclassified">{{t('未分类 · 旧版配置','Unclassified · legacy input')}}</option>
+    </select>
+   </label>
+   <p id="mode-help" class="help wide"></p>
    {{field('name','访客名称','Visitor name')}}
    {{field('role','身份与经验','Role and experience')}}
+   <div class="scenario" id="scenario">
    {{field('context','当前处境','Situation',True,True,t('最近发生了什么？为什么会访问？','What happened recently? What brought them here?'))}}
    {{field('knowledge','已知事实','Prior knowledge',True)}}
    {{field('unknowns','尚不确定','Open questions',True)}}
@@ -85,12 +105,45 @@ main{max-width:1090px}body{background:#f5f7fa}nav{row-gap:10px}.workspace{--line
    {{field('trust','什么会令其信服','What earns their trust',True)}}
    {{field('readiness','采取下一步的意愿','Readiness to act',True)}}
    {{field('stop_when','耐心与离开条件','Patience and exit criteria',True)}}
+   {{field('terms','模拟搜索词（可选，每行一个）','Synthetic search terms (optional, one per line)',True,True)}}
+   </div>
    {{field('language','访客语言','Visitor language',False,False,t('默认跟随控制台','Console language by default'))}}
    <div class="cols" style="margin:0">{{num('width','宽度','Width',320,2048,True)}}{{num('height','高度','Height',320,1600,True)}}</div>
-   {{field('terms','模拟搜索词（可选，每行一个）','Synthetic search terms (optional, one per line)',True,True)}}
   </div>
  </section>
 </div>
+<section class="card research">
+ <div class="flex">
+  <h2>{{t('业务价值评估','Business value assessment')}}</h2>
+  <label class="switch"><input type="checkbox" id="evaluate">{{t('启用本次评估','Enable assessment')}}</label>
+ </div>
+ <p class="help">{{t('研究问题只供访问结束后的评估使用。访客和行为分析者均看不到这些设置。','Research questions are used only after visits end. Visitors and blind observers never receive these settings.')}}</p>
+ <div id="criteria" hidden>
+  <div class="cols">
+   <label class="wide">{{t('研究问题','Research question')}}
+    <textarea maxlength="600" rows="2" id="research-question" placeholder="{{t('访客看完介绍后，是否尝试带走一份资料？','Do visitors try to take material away after reading the overview?')}}"></textarea>
+   </label>
+  </div>
+  <h3>{{t('可观察的动作','Observable actions')}}</h3>
+  <p class="help">{{t('最多四项。填写页面上的准确控件名称。尝试类动作可留空，表示匹配任意控件。同屏同名控件单列。','Up to four. Match the exact control name. Leave an attempt label blank for any control. Ambiguous names are reported separately.')}}</p>
+  <div id="indicators"></div>
+  <button id="add-indicator" class="soft">{{t('＋ 添加指标','＋ Add indicator')}}</button>
+  <template id="indicator-row"><div class="indicator">
+   <label>{{t('记录事件','Event')}}<select class="event">
+    <option value="clicked">{{t('点击','Click')}}</option><option value="selected">{{t('选择选项','Select option')}}</option>
+    <option value="filled">{{t('填写搜索','Search entry')}}</option><option value="transfer_intent">{{t('尝试复制或下载等','Transfer attempt')}}</option>
+    <option value="external_intent">{{t('尝试外跳','External attempt')}}</option><option value="submit_intent">{{t('尝试提交','Submission attempt')}}</option>
+   </select></label>
+   <label>{{t('可见控件名称','Visible control name')}}<input type="text" class="label" maxlength="180"></label>
+   <button type="button" class="ghost remove-indicator">{{t('移除指标','Remove indicator')}}</button>
+  </div></template>
+  <div class="isolate" style="margin-top:16px">
+   <label class="switch"><input type="checkbox" id="interpret">{{t('附加独立模型解读','Include independent model interpretation')}}</label>
+   <p>{{t('只核对动作不会增加模型调用。开启解读后，研究问题与访问证据会发给评估模型。每次正常结束的访问计划增加一次调用，失败及回退计入原上限。','Action checks use no extra calls. Interpretation sends the question and visit evidence to the evaluator after the study. Allow one more call per normally ended visit, with failures and fallbacks inside the same limit.')}}</p>
+  </div>
+  <p class="help">{{t('指标、设问和解读会保存在导出的配置或报告中。只使用虚构资料。','Exports include the criteria, question or interpretations. Use synthetic information only.')}}</p>
+ </div>
+</section>
 <section class="card">
  <h2>{{t('执行与限制','Run limits')}}</h2>
  <div class="cols four">
@@ -122,10 +175,10 @@ main{max-width:1090px}body{background:#f5f7fa}nav{row-gap:10px}.workspace{--line
 <script>
 const el=id=>document.getElementById(id), zh={{ (language=="zh")|tojson }}, t=(cn,en)=>zh?cn:en;
 const key="alienqa.study.v1", cap={{cap|tojson}}, model={{model|tojson}};
-const make=n=>({name:t('访客 ','Visitor ')+n,width:1366,height:900});
+const make=n=>({name:t('访客 ','Visitor ')+n,width:1366,height:900,mode:'general'});
 let study={{source|tojson}}, index=0, dirty=false;
 if(!study)try{study=JSON.parse(localStorage.getItem(key))}catch{}
-if(!study?.personas?.length)study={schema_version:1,title:t('首次访问','First visit'),target:'',fragment:'',browser:'chrome',max_actions:12,max_seconds:600,max_calls:32,personas:[make(1)]};
+if(!study?.personas?.length)study={schema_version:2,title:t('首次访问','First visit'),target:'',fragment:'',browser:'chrome',max_actions:12,max_seconds:600,max_calls:32,personas:[make(1)]};
 const people=()=>study.personas;
 function notice(msg='',error=false){el('notice').textContent=msg;el('notice').classList.toggle('err',error)}
 function estimate(){
@@ -144,7 +197,70 @@ function redraw(){
  }));
  el('add').disabled=el('duplicate').disabled=people().length>=12;el('remove').disabled=people().length===1;estimate()
 }
+function upgrade(){
+ study.schema_version=2;
+ for(const p of people())p.mode??='unclassified';
+}
+function modeView(){
+ const mode=people()[index].mode||'unclassified'
+ el('visit-mode').value=mode
+ el('scenario').hidden=mode==='general'
+ const notes={
+   general:t('只写一般经验。访客不接收产品知识、任务或研究指标。姓名仅供记录。','Use ordinary background only. No task, product briefing or research criteria. Names are private labels.'),
+   situated:t('只写访客自己的处境和目标，不提供产品答案、验证标准或点击步骤。','Use the visitor’s situation and aims. Exclude product answers, evaluation criteria and navigation steps.'),
+   assigned:t('用于验证指定任务，不计作自发需求。不要提供内部答案。','Test a given task, separately from spontaneous behavior. Omit internal answers.'),
+   returning:t('只写本人之前亲眼所见，不引入其他访客、版本或复盘结论。新浏览器不会复用会话。','Describe only this person’s own previous observations. No other visitors, versions or reviews. The browser starts fresh.'),
+   unclassified:t('保留原有画像，不自动判定为首次访问。请核对每条信息的来源。','Original profile retained. Check its sources before declaring a first visit.')
+ }
+ el('mode-help').textContent=notes[mode]
+}
+el('visit-mode').onchange=()=>{
+ const p=people()[index],mode=el('visit-mode').value
+ if(mode==='general'){
+  const fields=[...el('scenario').querySelectorAll('[data-person]')].map(f=>f.dataset.person)
+  if(fields.some(k=>p[k])&&!confirm(t('切换到通用首访将清除情境内容，继续吗？','Switching to a general visit clears all scenario fields. Continue?'))){modeView();return}
+  fields.forEach(k=>delete p[k])
+ }
+ upgrade();p.mode=mode;edited();render()
+}
+let shelved=null
+function indicatorView(){
+ const rows=study.evaluation.indicators
+ el('indicators').replaceChildren(...rows.map((item,i)=>{
+  const node=el('indicator-row').content.firstElementChild.cloneNode(true)
+  for(const key of ['event','label']){
+    const field=node.querySelector('.'+key)
+    field.value=item[key]
+    field.oninput=()=>{item[key]=field.value;edited()}
+  }
+  node.querySelector('.remove-indicator').onclick=()=>{rows.splice(i,1);edited();indicatorView()}
+  return node
+ }))
+ el('add-indicator').disabled=rows.length>=4
+}
+function researchView(){
+ const e=study.evaluation
+ el('evaluate').checked=!!e
+ el('criteria').hidden=!e
+ if(!e)return
+ el('research-question').value=e.question
+ el('interpret').checked=e.interpret
+ indicatorView()
+}
+el('evaluate').onchange=()=>{
+ if(el('evaluate').checked){
+  upgrade()
+  study.evaluation=shelved||{question:'',interpret:false,indicators:[{event:'clicked',label:''}]}
+ }else{
+  shelved=study.evaluation;delete study.evaluation
+ }
+ edited();researchView()
+}
+el('add-indicator').onclick=()=>{study.evaluation.indicators.push({event:'clicked',label:''});edited();indicatorView()}
+el('research-question').oninput=e=>{study.evaluation.question=e.target.value;edited()}
+el('interpret').onchange=e=>{study.evaluation.interpret=e.target.checked;edited()}
 function render(){
+ modeView();researchView()
  document.querySelectorAll('[data-person],[data-study]').forEach(field=>{
    const {person,study:setting}=field.dataset, prop=person||setting, obj=person?people()[index]:study;
    field.value=obj[prop]??'';
@@ -152,6 +268,7 @@ function render(){
  });redraw()
 }
 function add(clone){
+ if(!clone)upgrade()
  const p=clone?{...people()[index]}:make(people().length+1);
  const base=p.name.slice(0,70);let k=2;
  while(people().some(q=>q.name===p.name))p.name=base+' ('+(k++)+')';
@@ -176,7 +293,7 @@ el('file').onchange=guard(async()=>{
  if(file.size>512*1024)throw Error(t('文件过大','File too large'));
  const spec=await post('/validate',JSON.parse(await file.text()));
  if(dirty&&!confirm(t('用新配置替换未保存的更改？','Replace unsaved changes?')))return;
- study=spec;index=0;edited();render();notice(t('已导入。请确认访问对象和配置。','Imported. Review the target and configuration.'))
+ study=spec;shelved=null;index=0;edited();render();notice(t('已导入。请确认访问对象和配置。','Imported. Review the target and configuration.'))
 });
 el('consent').onchange=()=>el('single').disabled=el('start').disabled=!el('consent').checked;
 function run(single){return guard(async()=>{

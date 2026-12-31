@@ -12,8 +12,22 @@ p,dl{margin:6px 0}dt{font-weight:650;color:#39566f}dd{margin:0}dl{display:grid;g
 small{color:#526779}summary{cursor:pointer;color:#164d83}h1,h2,h3{margin:0 0 10px;line-height:1.3}h1{font-size:1.9rem}
 .guide{background:#e7f2ff;padding:15px;border-radius:8px}.row{display:grid;grid-template-columns:1fr 1fr;gap:12px}
 @media(max-width:620px){main,article,details{padding:10px}dl,.row{display:block}dd{margin-bottom:6px}}
+.reading{border-left:3px solid #578bb5;padding-left:12px;margin:14px 0}
+.value{background:#edf7f3;border:1px solid #b2d7cd;border-radius:9px;padding:15px;margin:15px 0}
+.value h3{color:#10564c}.tag{display:inline-block;background:#fff;padding:3px 8px;border:1px solid #c4d6de;border-radius:6px}
+.frame-link{color:#125992;margin-inline:3px}.measure{padding:10px 0;border-bottom:1px solid #ccdedb}
+.measure:last-child{border-bottom:0}.row>*{min-width:0}details:has(.frame:target){outline:3px solid #66a1ca}.frame{scroll-margin-top:72px}
+@media print{.guide,.value,.measure{break-inside:avoid}}
 </style></head>
 {% macro t(zh,en) %}{{zh if language=='zh' else en}}{% endmacro %}
+{% set modes={'general':t('通用首访','General first visit'),'situated':t('情境首访','First visit with context'),'assigned':t('指定任务','Assigned task'),'returning':t('自述回访','Declared return'),'unclassified':t('未分类','Unclassified')} %}
+{% set statuses={'observed':t('有记录','Observed'),'not_observed':t('未观察到动作','Not observed'),'unavailable':t('未见此名称','Label not seen'),'incomplete':t('观察中断','Incomplete'),'not_started':t('未开始','Not started'),'ambiguous':t('同名难以区分','Ambiguous label')} %}
+{% set dimensions={'understanding':t('理解','Understanding'),'ability':t('执行能力','Ability'),'motivation':t('动机','Motivation'),'interest':t('兴趣','Interest'),'trust':t('信任','Trust'),'decision':t('决定','Decision')} %}
+{% set events={'clicked':t('点击','Click'),'selected':t('选择','Selection'),'filled':t('填写搜索','Search entry'),'external_intent':t('尝试外跳','External attempt'),'transfer_intent':t('尝试复制或下载等','Transfer attempt'),'submit_intent':t('尝试提交','Submission attempt')} %}
+{% macro refs(person, numbers) -%}
+{% for n in numbers %}<a class="frame-link" href="#v{{person.index}}-f{{n}}">#{{n}}</a>{% else %}—{% endfor %}
+{%- endmacro %}
+{% macro label(item) %}{{events[item.event]}} · {{item.label or t('任意控件','Any control')}}{% endmacro %}
 {% macro route(p) %}
 <p><b>{{p.stop}}</b> · {{p.attempts}} {{t('次调用','attempts')}}</p>
 {% for f in p.frames if f.decision %}{{ f.selected or f.decision.action }} <small>({{f.result}})</small>{% if not loop.last %} → {% endif %}{% endfor %}
@@ -30,15 +44,41 @@ small{color:#526779}summary{cursor:pointer;color:#164d83}h1,h2,h3{margin:0 0 10p
 <p>{{state.visitors|length}} {{t('位访客','visitors')}} · {{state.attempts}} / {{spec.max_calls}} {{t('次调用','attempts')}} · {{state.model}} / {{state.reviewer}}</p>
 <p>{{t('每人动作上限','Actions per visitor')}} {{spec.max_actions}} · {{t('全组秒数上限','Study seconds')}} {{spec.max_seconds}}</p>
 <small>{{t('配置','Study')}} {{state.study_hash[:12]}} · {{t('页面','Page')}} {{state.document_hash[:12] if state.document_hash else t('网址内容未冻结','Live URL, content not frozen')}}</small>
+{% set entries={'fragment':t('指定页面片段','Preset fragment'),'url_route':t('指定路径或查询参数','Preset path or query'),'document':t('本地文档','Local document'),'url_root':t('网站根地址','Site root')} %}
+<p>{{t('起点','Starting point')}} · {{entries[entry]}} · {{t('首屏由实验者指定，到达这里不计为自主发现。','The operator chose the first screen. Starting here does not establish discovery.')}}</p>
+{% if not state.document_hash %}<small>{{t('独立浏览器无法重置服务端数据。','A fresh browser cannot reset server state.')}}</small>{% endif %}
 <p class="guide">{{t('仅为模拟。操作记录与访客自述分开列出。意向不证明执行，技术停止与主动离开分别记录。','Simulation only. Actions and visitor accounts are shown separately. Intent does not prove execution. Technical stops are distinct from voluntary exits.')}}</p>
+{% if spec.evaluation %}
+<section class="box" id="assessment">
+<h2>{{t('业务价值评估','Business value assessment')}}</h2>
+<p><b>{{spec.evaluation.question}}</b></p>
+<small>{{t('研究问题与指标在运行前确定。访客和独立观察者均不接收它们。按访问计数，同一项多次触发只计一次。','The question and indicators were fixed before the run and withheld from visitors and blind observers. Each visit counts once per indicator.')}}</small>
+{% if assessment %}
+{% for key, rows in assessment.by_mode.items() %}
+<div class="measure"><b>{{modes[key]}}</b> · {{assessment.visitors|selectattr('mode','equalto',key)|list|length}} {{t('次访问','visits')}}
+{% for metric in rows %}
+<p>{{label(metric)}} · <b>{{statuses.observed}} {{metric.observed}}</b>
+{% for status in ['not_observed','unavailable','incomplete','ambiguous','not_started'] if metric[status] %} · {{statuses[status]}} {{metric[status]}}{% endfor %}</p>
+{% endfor %}</div>
+{% endfor %}
+<p><small>{{t('记录一次操作不代表意愿或实际结果。中断前已观察到的动作保留，未观察到的动作不推断为拒绝。','An action cannot establish preference or a real outcome. Observed actions before an interruption remain counted. Absence does not imply rejection.')}}</small></p>
+<small>{{t('证据摘要','Evidence digest')}} {{assessment.evidence_hash[:12]}}{% if state.evaluator %} · {{t('解读模型','Interpretation model')}} {{state.evaluator}}{% endif %}</small>
+{% else %}<p>{{t('整组评估尚未完成。','The study assessment is not complete.')}}</p>{% endif %}
+</section>
+{% endif %}
 {% if state.error %}<p>{{state.error}}</p>{% endif %}
 {% if baseline %}
 <section class="box"><h2>{{t('访问对照','Comparison')}}</h2>
 <p>{{t('左侧','Left')}} · {{baseline.created}} / {{baseline.model}} · {{baseline.study_hash[:12]}}<br>{{t('右侧','Right')}} · {{state.created}} / {{state.model}} · {{state.study_hash[:12]}}</p>
 <small>{{t('按同名访客配对。配置、页面、预算与随机性均可能影响结果。','Paired by visitor name. Inputs, pages, budgets and randomness can affect outcomes.')}}</small>
+{% if not same_entry %}<p class="guide">{{t('访问起点不同，请分别解读两组行为。','Different starting points. Interpret the visits separately.')}}</p>{% endif %}
+{% if not same_criteria %}<p class="guide">{{t('研究问题或指标不同，两侧数值不可直接比较。','Different research criteria. Do not compare the counts directly.')}}</p>{% endif %}
 {% for p in state.visitors %}
 {% set old=baseline.visitors|selectattr('name','equalto',p.name)|first %}
 <h3>{{p.name}} · {{ t('新角色','New visitor') if not old else t('角色相同','Same profile') if p.profile_hash==old.profile_hash else t('角色已修改','Profile changed') }}</h3>
+{% if same_entry and same_criteria and assessment and old and old.signals and p.profile_hash == old.profile_hash and baseline.assessment_hash %}
+{% for sig in p.signals %}<p>{{label(sig)}} · {{statuses[old.signals[loop.index0].status]}} → {{statuses[sig.status]}}</p>{% endfor %}
+{% endif %}
 <div class="row"><div>{{route(old) if old else '—'}}</div><div>{{route(p)}}</div></div>
 {% endfor %}
 {% for old in baseline.visitors if old.name not in state.visitors|map(attribute='name') %}
@@ -51,7 +91,7 @@ small{color:#526779}summary{cursor:pointer;color:#164d83}h1,h2,h3{margin:0 0 10p
 {% set profile=spec.personas[loop.index0] %}
 <article>
 <h2>{{loop.index}} · {{p.name}}</h2>
-<small>{{profile.width}} × {{profile.height}} · {{p.profile_hash[:12]}} · {{t('拦截请求','Blocked requests')}} {{p.blocked_requests}}</small>
+<small>{{modes[profile.mode|default('unclassified')]}} · {{profile.width}} × {{profile.height}} · {{p.profile_hash[:12]}} · {{t('拦截请求','Blocked requests')}} {{p.blocked_requests}}</small>
 <details><summary>{{t('访问前的角色设定','Prior profile')}}</summary>
 <dl>{% for k,label in keys.items() if profile[k] %}<dt>{{label}}</dt><dd>{{profile[k]}}</dd>{% endfor %}</dl>
 </details>
@@ -74,19 +114,53 @@ small{color:#526779}summary{cursor:pointer;color:#164d83}h1,h2,h3{margin:0 0 10p
 {% if p.frames[-1].decision and p.frames[-1].decision.question %}<p><b>{{t('仍待了解','Still unknown')}}</b> · {{p.frames[-1].decision.question}}</p>{% endif %}
 {% endif %}
 {% if p.error %}<p>{{p.error}}</p>{% endif %}
-{% if p.review %}<div class="guide"><b>{{t('独立复盘','Independent review')}} · {{t('画面','Frames')}} {{p.review.frames|join(', ')}}</b>
-<p>{{p.review.observed}}</p><p>{{p.review.uncertain}}</p></div>
+{% if p.review %}<div class="guide"><b>{{t('独立复盘','Independent review')}} · {{t('画面','Frames')}} {{refs(p, p.review.frames)}}</b>
+<p>{{p.review.observed}}</p><p>{{p.review.uncertain}}</p>
+{% if p.review.changes %}
+<h3>{{t('行为解读 · 有待核实','Behavioral readings · provisional')}}</h3>
+{% for c in p.review.changes %}
+<div class="reading"><b>{{dimensions[c.dimension]}}</b> · {{t('动作','Action') if c.basis=='action' else t('自述','Self-report')}} {{refs(p,c.frames)}}<p>{{c.reading}}</p></div>
+{% endfor %}
+{% endif %}</div>
 {% elif p.review_error %}<p>{{t('复盘未完成','Review unavailable')}} · {{p.review_error}}</p>{% endif %}
+{% if assessment %}
+<section class="value">
+<h3>{{t('业务问题与证据','Business question and evidence')}}</h3>
+{% for sig in p.signals %}
+<p>{{label(sig)}} · <span class="tag">{{statuses[sig.status]}}</span> {{refs(p,sig.frames) if sig.frames else ''}}</p>
+{% if sig.available_frames %}<small>{{t('同名可见控件','Label visible in')}} {{refs(p,sig.available_frames)}}</small>{% endif %}
+{% if sig.ambiguous_frames %}<small>{{t('同名控件，未计入','Duplicate label, excluded')}} {{refs(p,sig.ambiguous_frames)}}</small>{% endif %}
+{% endfor %}
+{% if p.value %}
+<p><b>{{t('评估者解读','Evaluator reading')}}</b> · {{p.value.interpretation}}</p>
+<p>{{t('支持线索','Supporting frames')}} {{refs(p,p.value.support)}} · {{t('相反线索','Contrary frames')}} {{refs(p,p.value.counter)}}</p>
+<p>{{t('限制与其他解释','Limitations and alternatives')}} · {{p.value.limitation}}</p>
+{% elif p.value_error %}<p>{{t('解读不可用','Interpretation unavailable')}} · {{p.value_error}}</p>
+{% else %}<small>{{t('仅按预设规则核对动作。','Only the predefined action checks were run.')}}</small>{% endif %}
+</section>
+{% endif %}
 {% for f in p.frames %}
 <details><summary>{{f.number}} · {{f.selected or (f.decision.action if f.decision else '—')}} · {{f.result}}</summary>
+<div class="frame" id="v{{p.index}}-f{{f.number}}">
 {% if f.decision %}
 <dl>
 {% for k,label in [('observation',t('所见','Saw')),('aim',t('此刻目的','Current aim')),('learned',t('新认识','Learned')),('question',t('疑问','Open question')),('friction',t('困难','Friction')),('expected',t('操作前预期','Expected')),('next',t('可能的下一步','Possible next step'))] if f.decision[k] %}<dt>{{label}}</dt><dd>{{f.decision[k]}}</dd>{% endfor %}
 {% if f.result=='finish' %}<dt>{{t('自述退出原因','Stated exit')}}</dt><dd>{{f.decision.exit}}</dd>{% endif %}
 </dl>
 {% endif %}
+{% if f.control_changes %}
+{% set delta=f.control_changes %}
+{% if delta.appeared or delta.disappeared or delta.states %}
+<div class="measure"><b>{{t('与前一帧相比','Compared with the previous frame')}}</b> {{refs(p,[f.number-1])}}
+{% if delta.appeared %}<p>{{t('新出现的控件','Newly visible controls')}} · {{delta.appeared|join(' · ')}}</p>{% endif %}
+{% if delta.disappeared %}<p>{{t('本帧未见的控件','Controls no longer visible')}} · {{delta.disappeared|join(' · ')}}</p>{% endif %}
+{% for item in delta.states %}<p>{{item.label}} · {{item.field}} · {{item.before}} → {{item.after}}</p>{% endfor %}
+{% if delta.truncated %}<small>{{t('只列出每类前四项。','Only the first four of each type are listed.')}}</small>{% endif %}
+<small>{{t('控件变化不代表访客已注意到或操作已达成目的。','These changes cannot confirm attention or success.')}}</small></div>
+{% endif %}
+{% endif %}
 {% if f.data %}<img loading="lazy" alt="{{t('画面','Frame')}} {{f.number}}" src="data:image/png;base64,{{f.data}}">{% else %}<p>{{t('截图缺失或已更改','Screenshot missing or changed')}}</p>{% endif %}
-</details>
+</div></details>
 {% endfor %}
 </article>
 {% endfor %}

@@ -34,7 +34,7 @@ _DISCOVER = r"""els => {
    const walker=document.createTreeWalker(label,NodeFilter.SHOW_TEXT), words=[];
    for(let t=walker.nextNode();t;t=walker.nextNode()){
      const host=t.parentElement;
-     if(!t.data.trim() || excluded(host) || !visible(host)) continue;
+     if(!t.data.trim() || host.closest('select,textarea') || excluded(host) || !visible(host)) continue;
      const style=getComputedStyle(host);
      if(style.color==='rgba(0, 0, 0, 0)' || style.webkitTextFillColor==='rgba(0, 0, 0, 0)') continue;
      const range=document.createRange();
@@ -71,12 +71,18 @@ _DISCOVER = r"""els => {
    const candidate=point(el) || labelPoint(el);
    if(!candidate) return;
    const {x,y}=candidate;
-   const tag=el.localName, role=el.getAttribute('role')|| (tag==='input'?el.type:tag);
+   const tag=el.localName, declared=el.getAttribute('role');
+   // Only forward recognized semantics. Invalid ARIA strings can carry arbitrary hints.
+   const role=['button','link','tab','checkbox','radio','switch','option','searchbox','combobox',
+               'menuitem','menuitemcheckbox','menuitemradio','treeitem','listbox'].includes(declared)
+              ? declared : (tag==='input'?el.type:tag);
    const compact = s => (s||'').replace(/\s+/g,' ').trim().slice(0,180);
-   const wrapper=el.labels?.[0]?.cloneNode(true);
-   wrapper?.querySelectorAll('select,input,textarea,[hidden]').forEach(node=>node.remove());
-   const label=compact(candidate.name || el.getAttribute('aria-label') || (tag!=='select' && el.innerText) ||
-     wrapper?.textContent || el.placeholder || el.title || el.querySelector('img')?.alt);
+   // A sighted first-time visitor has no access to invisible descriptions or
+   // tooltips that have not been displayed. Retain operable unnamed icons.
+   const own=tag==='input'||tag==='select'?'':labelName(el);
+   const wrapper=el.labels && Array.from(el.labels).find(l=>inside(l)&&!excluded(l)&&visible(l));
+   const label=compact(candidate.name || own || (wrapper && labelName(wrapper)) ||
+      (el.matches(':placeholder-shown')?el.placeholder:''));
    const view={label,role};
    const item={view,index,x,y,tag,href:el.closest('a[href]')?.href||'', options:[]};
    if(candidate.binding) item.binding=candidate.binding;
@@ -87,8 +93,11 @@ _DISCOVER = r"""els => {
           getComputedStyle(o).display!=='none') item.options.push({index:o.index,label:compact(o.label)});
      }
    }
-   for(const k of ['pressed','checked','expanded','selected','current'])
-     if(el.hasAttribute('aria-'+k)) view[k]=el.getAttribute('aria-'+k);
+   for(const k of ['pressed','checked','expanded','selected','current']){
+     const v=el.getAttribute('aria-'+k);
+     if(v==='true' || v==='false' || (v==='mixed' && ['pressed','checked'].includes(k)) ||
+        (k==='current' && ['page','step','location','date','time'].includes(v))) view[k]=v;
+   }
    if(tag==='summary') view.expanded=el.parentElement.open;
    if(tag==='input' && ['checkbox','radio'].includes(el.type)) view.checked=el.checked;
    item.search=tag==='input' && (el.type==='search' || (el.type==='text' && role==='searchbox'));

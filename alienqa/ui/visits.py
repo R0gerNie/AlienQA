@@ -10,6 +10,7 @@ from ..i18n import get_language, language_context
 from ..llm import load_config
 from ..llm.metering import close_unfinished, public_text
 from ..persistence import atomic_write_json
+from ..visits.analysis import assessment
 from ..visits.engine import create, execute, now
 from ..visits.report import load, render, save_report
 from ..visits.spec import study
@@ -62,6 +63,7 @@ def register_visits(app):
         if app.config.get("visit_cleanup_error") == key:
             state["status"] = "cleanup_failed"
         return dict(id=key, title=spec["title"], created=state["created"], status=state["status"],
+                    assessment_ready="assessment_hash" in state and state["status"] in {"done","partial"},
                     attempts=state["attempts"], error=state.get("error", ""), visitors=[
                         dict(name=p["name"], stop=p["stop"], views=len(p["frames"]))
                         for p in state["visitors"]])
@@ -138,6 +140,16 @@ def register_visits(app):
         if not app.config["job_controller"].cancel(key):
             return jsonify(error="Visit is not running"), 409
         return jsonify(status="cancelling"), 202
+
+    @app.get("/visits/<key>/assessment")
+    def visit_assessment(key):
+        result = assessment(*load(locate(key)))
+        if result is None:
+            abort(404)
+        response = jsonify(result)
+        response.headers["Content-Disposition"] = 'attachment; filename="assessment.json"'
+        response.headers["Cache-Control"] = "no-store"
+        return response
 
     @app.get("/visits/<key>/study")
     def visit_study(key):

@@ -16,7 +16,7 @@ This is an example data file for a fictional events listing. Change the path bef
 
 ```json
 {
-  "schema_version": 1,
+  "schema_version": 2,
   "title": "First visit",
   "target": "/absolute/path/to/events.html",
   "fragment": "",
@@ -24,9 +24,19 @@ This is an example data file for a fictional events listing. Change the path bef
   "max_actions": 10,
   "max_calls": 26,
   "max_seconds": 600,
+  "evaluation": {
+    "question": "Do visitors explore venue details or try to keep a copy?",
+    "indicators": [
+      {"event": "clicked", "label": "Venue details"},
+      {"event": "transfer_intent", "label": ""}
+    ],
+    "interpret": false
+  },
   "personas": [
+    {"name": "Alex", "mode": "general", "language": "English"},
     {
       "name": "Robin",
+      "mode": "situated",
       "role": "New resident",
       "context": "I have a free afternoon this weekend.",
       "knowledge": "I know the neighborhood but have never used this directory.",
@@ -45,7 +55,19 @@ This is an example data file for a fictional events listing. Change the path bef
 }
 ```
 
-Names are private display labels used for comparison. They must be unique within a study. Supply at least one of role, context or intent. Other profile fields are optional. A blank intent permits open exploration. Changing only readiness or one other attribute can be useful for comparisons. Keep answer keys, expected destinations, employer instructions and selectors out of the profile. Visitor language is free text. It does not change the target or the console's Chinese and English language choices. Use the separate fragment for any application-specific start state.
+Names are private display labels used for comparison. They must be unique within a study. A blank intent permits open exploration. Changing only readiness or one other attribute can be useful for comparisons. Keep answer keys, expected destinations, employer instructions and selectors out of the profile. Visitor language is free text. It does not change the target or the console's Chinese and English language choices. Use the separate fragment for any application-specific start state.
+
+### Choose a visit type
+
+| `mode` | What the visitor brings |
+| --- | --- |
+| `general` | Default first visit. A name suffices. Optional inputs are ordinary role, language and viewport. The editor and validator keep scenario fields out. |
+| `situated` | A first visit with a personal situation, such as the free afternoon above. Describe constraints and prior knowledge in the visitor's own terms. |
+| `assigned` | A task provided by the operator. Use these visits to study task execution. |
+| `returning` | A declared return. Enter only that person's prior observations yourself. Browser state and memories are never imported. |
+| `unclassified` | A profile with unclear provenance. Check its sources before reclassifying it. |
+
+Each type other than `general` requires a role, context or intent. Version 1 files remain valid with their original fields. They appear as unclassified in reports. Editing the type or enabling assessment upgrades the working copy. Saved studies remain intact. Never put target knowledge or instructions into a general role. Field checks cannot interpret prose or erase model training.
 
 For a portable study file, use the alternate entry point.
 
@@ -54,7 +76,7 @@ python -m alienqa.visits study.json
 python -m alienqa.visits study.json --ui --config config/codex.yaml --port 5068
 ```
 
-The first command validates structure offline. The second serves the editor on loopback. Open `/visits?template=1` for the startup template. The plain `/visits` address restores your saved draft. An optional unattended mode starts billable work only with explicit `--run --config CONFIG`. The CLI reads provider credentials through the selected provider's environment or login. Console settings apply only to console jobs. Use `--output DIRECTORY` for a separate CLI archive and `--language zh` or `--language en` for report language.
+The first command validates structure offline and reports the study cap, assessment mode and planned extra interpretations. The second serves the editor on loopback. Open `/visits?template=1` for the startup template. The plain `/visits` address restores your saved draft. An optional unattended mode starts billable work only with explicit `--run --config CONFIG`. The CLI reads provider credentials through the selected provider's environment or login. Console settings apply only to console jobs. Use `--output DIRECTORY` for a separate CLI archive and `--language zh` or `--language en` for report language.
 
 ## What crosses each boundary
 
@@ -63,19 +85,30 @@ The first command validates structure offline. The second serves the editor on l
 - Native radio buttons and checkboxes can use a visible HTML label as their activation target. The browser prefers the control itself and accepts a single usable associated label if the control lacks a direct hit point. It checks the current viewport, modal scope, enabled state, label binding and actual hit. A label with nested actions or ambiguous alternatives is skipped. Only the displayed name, role, checked state and frame number are presented for this option. A click records an attempt. Inspect the next observation to see whether the selection changed. Custom widgets, icon-only labels and clipped labels can still be missed.
 - A standalone HTML file is loaded once per batch into an isolated origin. Embed its assets in the file. The browser blocks external dependencies. A network target uses fresh same-origin GET requests for documents, scripts, images, styles and fonts. Redirects, cross-origin dependencies, API requests, WebSockets and service workers are unsupported. The network mode is for resettable authorized test pages. Browser restrictions cannot guarantee that a remote server treats GETs as read-only. A fresh browser does not reset server state.
 - Ordinary external links, form submissions, clipboard writes, print and downloads are recorded as intentions where recognized. Custom event handlers can behave differently. A recorded click does not establish a business outcome. Complex frames, closed shadow roots, nested scroll areas and asynchronous views can yield partial observations. The simulation is a usability tool for trusted synthetic environments, not a security sandbox.
-- The observer uses `judge` with an independent prompt. It receives reported observations, visible action labels, action results and the stop reason, without the initial profile or desired outcome. Citations must identify existing frames. Reports separate observed actions, visitor statements and observer comments. A statement may still be inaccurate. Inspect the screenshots.
+- The independent observer uses `behavior` if configured, otherwise `judge`. It receives only one trace, the output language and the stop reason. The trace separates actions and outcomes from visitor statements, including pre-action expectations. It compares adjacent frames and lists up to four added names, four missing names and four state changes for unambiguous names and roles. Scrolling, animation and unrelated updates can change the view. A change alone cannot establish what caused it or who saw it. It excludes the starting profile, mode, research criteria, other people and screenshots. A visitor may mention personal details in a statement. Treat those details as self-reports. The regular review may identify changes in understanding, ability, motivation, interest, trust or decisions. Each change needs at least two chronological frame references of the stated evidence type. Empty readings are valid. Inspect the linked screenshots to check meaning.
 - Screenshots and profile information are supplied to the configured model provider even when the browser is offline. Only use synthetic test data and keep the local console private. Confirm that the configured provider and its fallbacks are appropriate. Calls include failed attempts, fallback requests and reviews. The smaller of the study cap and configured model cap applies to the entire group. Limits are not monetary guarantees. An interrupted provider request may still be billed.
+
+## Optional business value assessment
+
+Omit `evaluation` to run visits and independent reviews alone. In version 2, set the research question before starting. Use up to four distinct indicators. Select an indicator or opt in to interpretation. Operator inputs stay outside all visitor and observer prompts. A fresh prompt is used for each request. The run closes the whole group and records an evidence digest before assessment. No interpretation is passed to a later visit.
+
+- `clicked`, `selected` and `filled` record a click, option selection or synthetic search entry. Supply the exact control label captured in the frame. For a dropdown, use the name of the whole control. The label comes from rendered text. An icon can be unnamed. Hidden descriptions and undisplayed tooltips are excluded.
+- `external_intent`, `transfer_intent` and `submit_intent` record recognized attempts to leave, copy, print, download or submit. An empty label matches any control for that event. A blocked download produces `transfer_intent` alone. A click that displays an offer and a later attempt to keep it are different observations.
+- Each visit counts at most once per indicator. The report links frames where the label was available, where the action occurred and where duplicate labels made attribution ambiguous. An available label gives no evidence that the person noticed it. Missing labels can reflect observation limits. The report separates missing labels, no observed action, ambiguity, incomplete visits and unstarted visits. An observed action survives a later interruption.
+- `interpret` defaults to `false`. Local action checks use no extra provider calls. Enable interpretation to request one additional reading per normally ended visit within the existing time and attempt limits. The `value_evaluator` role defaults to `judge`. It receives the question, entry category, visit mode, action checks, trace, output language and stop reason for one person. It receives no profile, other visits or observer conclusions. Supporting and contrary citations must refer to supplied frames. Check the limitations and alternative explanations. Insufficient budget or a rejected reading leaves the action checks available in a partial report.
 
 ## Artifacts and comparison
 
 The default output is `artifacts/runs-visits/<id>/`. A unique folder contains the frozen `study.json`, `state.json`, numbered screenshots, usage accounting and a standalone `visits.html`. The console shares the existing job slot, stop button behavior and watchdog with scans. Profile and study fingerprints are recorded. A local document is fingerprinted separately. Live targets may change. The report embeds screenshots and profile details, so keep it private. Editing a saved configuration invalidates its binding.
 
-From any visit record choose another study to compare outcomes by name. A changed profile is labeled explicitly. Reported satisfaction is distinct from a budget stop, unavailable control, provider failure or intention to leave the target. Visitors with insufficient remaining budget can stay pending. Do not treat a single model run as causal evidence. Repeat with controlled changes and inspect the frames.
+Completed assessments also produce `assessment.json`. Download it from the visit record or `/visits/<id>/assessment`. It includes the research question, counts by visit type, per-visit signals and any optional readings. It omits the URL, profiles and screenshots. Questions and readings can still be sensitive. The digests help detect accidental edits during report generation. They are local consistency checks.
+
+The operator selects the first screen. A preset fragment or URL route cannot demonstrate that visitors found that screen on their own. From any visit record choose another study to compare outcomes by name. Paired indicator changes require matching start settings, criteria and profiles. A changed profile is labeled explicitly. Reported satisfaction is distinct from a budget stop, unavailable control, provider failure or intention to leave the target. Visitors with insufficient remaining budget can stay pending. Do not treat a single model run as causal evidence. Repeat with controlled changes and inspect the frames.
 
 ## Engineering checks
 
 ```sh
-python -m pytest tests/test_simulated_visits.py tests/test_simulated_visits_browser.py
+python -m pytest tests/test_simulated_visits*.py tests/test_visit_labels.py tests/test_visit_value*.py
 ```
 
-These checks use synthetic pages, a browser and a substitute for provider calls. They exercise profile isolation, model-input boundaries, budget and failure paths, local UI editing, native selects, search and downloads. Model quality and real-world intent require separate evaluation.
+These checks use synthetic pages, a browser and a substitute for provider calls. They exercise profile isolation, model-input boundaries, budget and failure paths, local UI editing, native selects, search, downloads, evidence citations and assessment isolation. Model quality and real-world intent require separate evaluation.
